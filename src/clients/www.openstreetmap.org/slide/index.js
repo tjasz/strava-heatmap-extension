@@ -392,7 +392,7 @@ export async function setupSlide(
       if (!sources.length) return 'Enable a Strava heatmap overlay first.';
       for (const source of sources) {
         try {
-          slideTileURL(source, 0, 0, 15);
+          slideTileURL(source, 0, 0, Math.min(15, source.maxZoom ?? 15));
         } catch (error) {
           return error.message;
         }
@@ -421,7 +421,7 @@ export async function setupSlide(
     return context
       .background()
       .overlayLayerSources()
-      .filter((source) => source.id.startsWith('strava-heatmap-') && !source.personal);
+      .filter((source) => source.id.startsWith('strava-heatmap-'));
   }
 
   // Shift+S handler. iD's bundled operation registry cannot be extended from

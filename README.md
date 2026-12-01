@@ -156,8 +156,7 @@ activities instead of the global heatmap. You can pick the same sports as for th
 global heatmap, though Strava doesn't seem to serve personal tiles for every
 sport. It includes private activities and areas you've hidden from others;
 commutes are left out. Strava serves personal tiles up to zoom 14, so closer
-zoom levels enlarge the zoom 14 tiles. Slide, Snap and map sheets skip personal
-layers, because they need the finer global or weekly tiles. You must be signed
+zoom levels enlarge the zoom 14 tiles.You must be signed
 in to Strava and a Premium subscriber; the extension reads your athlete ID from
 your sign-in cookie.
 
@@ -198,6 +197,9 @@ To enable the Strava Heatmap in the iD editor:
 https://github.com/user-attachments/assets/0b53814f-94b8-4ed1-9380-0b048f3b9e37
 
 With a Strava Heatmap overlay switched on and the extension signed in, an existing line can be snapped to the closest trace of that heatmap. Inspired by [Paul Mach's Slide](https://github.com/paulmach/slide/) and [Strava's iD integration](https://github.com/strava/iD).
+
+Personal layers use zoom-14 tiles; Global and Weekly layers use zoom-15 tiles,
+independent of the displayed map zoom.
 
 1. Log into Strava with the extension and enable a Strava heatmap overlay.
 2. Draw a rough line along the trail, or select an existing line. It can start and end on other roads or paths: the line is traced into those junctions.
@@ -371,6 +373,8 @@ drawing, to toggle Slide mode. Like straight-line mode, the Slide button is
 hidden when not editing. Each new segment follows the selected Strava
 heatmap between your clicked points; the endpoints stay fixed. With several
 overlays enabled, Slide follows the most recently enabled overlay.
+Personal layers use zoom-14 tiles; Global and Weekly layers use zoom-15 tiles,
+independent of the displayed map zoom.
 If there is no usable trail, the segment stays straight. Tile, login, and
 area-limit errors are shown beside the map controls and also leave the segment
 straight. Slide and straight-line mode are mutually exclusive: turning one on

@@ -2,6 +2,9 @@
 // on a minimal in-memory stand-in for iD's graph. Run with `npm test`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { applyImagery } from '../src/clients/www.openstreetmap.org/imagery.js';
+import { setupSlide } from '../src/clients/www.openstreetmap.org/slide/index.js';
+import { loadSlideTiles } from '../src/clients/www.openstreetmap.org/slide/tiles.js';
 import {
   cleanSlideResult,
   createSlideAction,
@@ -86,6 +89,77 @@ function junctionCase(junctionTags = {}, otherTags = { highway: 'path' }) {
     graph,
     selection: { way, start: 0, end: 2, nodes: [nodes.a, nodes.b, nodes.c] },
   };
+}
+
+for (const period of ['global', 'weekly', 'personal']) {
+  test(`iD Slide enables ${period} imagery and requests tiles at its native zoom`, async (t) => {
+    const zoom = period === 'personal' ? 14 : 15;
+    const id = `strava-heatmap-run${period === 'global' ? '' : `-${period}`}`;
+    const globals = {
+      iD: {
+        uiCmd: (shortcut) => shortcut,
+        rendererBackgroundSource: ({ id, name, template }) => ({
+          id, name: () => name, offset: () => [0, 0],
+          url: ([x, y, z]) => template.replace('{x}', x).replace('{y}', y).replace('{z}', z),
+        }),
+      },
+      document: { getElementById: () => ({}), addEventListener() {} },
+      location: new URL(`https://www.openstreetmap.org/edit?editor=id#overlays=${id}`),
+      localStorage: { getItem: () => null },
+    };
+    globals.window = { iD: globals.iD };
+    for (const [name, value] of Object.entries(globals)) {
+      const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+      Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
+      t.after(() => {
+        if (previous) Object.defineProperty(globalThis, name, previous);
+        else delete globalThis[name];
+      });
+    }
+    const imagery = { backgrounds: [] };
+    let active = [];
+    const background = {
+      ensureLoaded: async () => imagery,
+      overlayLayerSources: () => active.slice(),
+      toggleOverlayLayer(source) {
+        active = active.includes(source) ? active.filter((entry) => entry !== source) : [...active, source];
+      },
+      findSource: (id) => imagery.backgrounds.find((source) => source.id === id),
+      init: async () => {},
+    };
+    const { graph } = junctionCase();
+    const mode = { id: 'select', selectedIDs: () => ['w'], operations: () => [] };
+    const keys = { on() { return this; }, off() { return this; } };
+    const context = {
+      background: () => background,
+      history: () => ({ hasRestorableChanges: () => true }),
+      graph: () => graph, mode: () => mode, keybinding: () => keys,
+      editable: () => true, inIntro: () => false, on() {},
+    };
+    await applyImagery(context, [{ activity: 'run', color: 'blue', period }], true, '0', '12345');
+    assert.equal(active.length, 1);
+    const source = active[0];
+    assert.equal(source.maxZoom, zoom);
+    await setupSlide(context, () => true);
+    const operation = mode.operations().find((operation) => operation.id === 'slide');
+    assert.ok(operation);
+    assert.equal(operation.disabled(), false);
+    const requests = [];
+    t.mock.method(globalThis, 'fetch', async (url) => {
+      requests.push(new URL(url));
+      return new Response(null, { status: 404 });
+    });
+    await assert.rejects(loadSlideTiles([[-105, 40], [-105.001, 40]], source,
+      new AbortController().signal), { code: 'SLIDE_NO_SIGNAL' });
+    assert.ok(requests.length > 0);
+    const requestedZooms = requests.map((url) =>
+      Number(url.pathname.match(/\/(\d+)\/\d+\/\d+(?:@2x\.png|\.png)?$/)[1]));
+    assert.equal(requestedZooms[0], zoom);
+    assert.ok(requestedZooms.every((value) => value === zoom || value === zoom - 1));
+    if (period === 'personal') {
+      assert.ok(requests.every((url) => url.hostname === 'personal-heatmaps-external.strava.com'));
+    }
+  });
 }
 
 test('fixed vertices: tagged, relation members, junctions, partial-range boundaries', () => {
