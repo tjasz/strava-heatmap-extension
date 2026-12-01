@@ -39,8 +39,9 @@ export async function applyImagery(context, layerPresets, authenticated, version
         'https://wiki.openstreetmap.org/wiki/Strava#Data_Permission_-_Allowed_for_tracing!',
     });
     preserveGradientFragment(source, config.template);
-    // iD's source constructor drops unknown fields; Slide reads this to skip personal layers
+    // iD's source constructor drops unknown fields; preserve Slide's native zoom limit.
     source.personal = config.personal;
+    source.maxZoom = config.zoomExtent[1];
     imagery.backgrounds.push(source);
   });
 

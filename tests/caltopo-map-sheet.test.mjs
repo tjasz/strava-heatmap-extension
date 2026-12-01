@@ -15,6 +15,9 @@ const boundsFor = (x, y, columns, rows) => ({
   west: lng(x), north: lat(y), east: lng(x + columns), south: lat(y + rows),
 });
 const layer = getLayerConfigs([{ activity: 'run', color: 'orange' }], true, '0', true)[0];
+const personalLayer = getLayerConfigs(
+  [{ activity: 'run', color: 'blue', period: 'personal' }], true, '0', true, false, '12345',
+)[0];
 const region = mapSheetRegion(boundsFor(6200, 12000, 2, 3));
 const reply = (result, status = 'ok') => new Response(JSON.stringify({ result, status }));
 const mapSheetAvailability = (state, maxTiles = 100) => availabilityWithLimit(state, maxTiles);
@@ -243,10 +246,11 @@ test('all colors reproduce all 256 entries of the displayed RGBA palette, includ
   assert.throws(() => colorizeMapSheetPixels(new Uint8ClampedArray(4), 'unknown'), /supported/);
 });
 
-function canvasFixture(t) {
+function canvasFixture(t, bitmapSize = () => 512) {
   const draws = [];
   const puts = [];
   const composites = [];
+  const bitmapDraws = [];
   let canvasCount = 0;
   const createCanvas = () => {
     const index = canvasCount++;
@@ -263,9 +267,10 @@ function canvasFixture(t) {
     const context = {
       globalAlpha: 1,
       clearRect() {},
-      drawImage(image, left, top) {
+      drawImage(image, left, top, ...dimensions) {
         if (index === 0) draws.push([image, left, top]);
         else if (image.getContext) composites.push({ opacity: this.globalAlpha, pixels: image.pixels });
+        else bitmapDraws.push([left, top, ...dimensions]);
       },
       getImageData: () => {
         assert.equal(contextOptions?.willReadFrequently, true,
@@ -283,10 +288,11 @@ function canvasFixture(t) {
     createElement: createCanvas,
   });
   let closed = 0;
-  globalValue(t, 'createImageBitmap', async () => ({
-    width: 512, height: 512, close: () => closed++,
-  }));
-  return { draws, puts, composites, closed: () => closed, createCanvas };
+  globalValue(t, 'createImageBitmap', async (blob) => {
+    const size = await bitmapSize(blob);
+    return { width: size, height: size, close: () => closed++ };
+  });
+  return { draws, puts, composites, bitmapDraws, closed: () => closed, createCanvas };
 }
 
 test('rendering fetches every z15 tile once, stitches by position, colorizes, and releases bitmaps', async (t) => {
@@ -345,6 +351,69 @@ test('rendering requests the selected resolution at every supported zoom', async
   assert.equal(fixture.closed(), 13);
 });
 
+test('personal map sheets render native tiles alone or with global layers, but reject zoom 15', async (t) => {
+  const fixture = canvasFixture(t);
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    requests.push(url);
+    return new Response('png');
+  });
+  const selected = mapSheetRegion(boundsFor(6200, 12000, 2, 2), 14);
+  const signal = new AbortController().signal;
+  for (const layers of [[personalLayer], [layer, personalLayer]]) {
+    assert.equal(mapSheetAvailability({ pro: true, accountId: 'account', layer: layers }).enabled, true);
+    await renderMapSheet(selected, layers, signal, () => {});
+    assert.match(requests.at(-1), /personal-heatmaps-external\.strava\.com\/tiles\/12345\/grayscale\/14\/3100\/6000@2x\.png/);
+  }
+  assert.equal(requests.length, 3);
+  assert.equal(fixture.closed(), 3);
+  await assert.rejects(renderMapSheet(region, personalLayer, signal, () => {}), /up to zoom 14/);
+});
+
+test('mixed map sheets at zoom 15 enlarge the correct quadrant of personal zoom-14 tiles', async (t) => {
+  const fixture = canvasFixture(t);
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    requests.push(new URL(url));
+    return new Response('png');
+  });
+  const selected = mapSheetRegion(boundsFor(6200, 12000, 2, 2));
+  await renderMapSheet(selected, [layer, personalLayer], new AbortController().signal, () => {});
+  const personal = requests.filter((url) => url.hostname === 'personal-heatmaps-external.strava.com');
+  const global = requests.filter((url) => url.hostname === 'content-a.strava.com');
+  assert.equal(personal.length, 4);
+  assert.ok(personal.every((url) => url.pathname === '/tiles/12345/grayscale/14/3100/6000@2x.png'));
+  assert.equal(global.length, 4);
+  assert.ok(global.every((url) => /\/15\/620[01]\/1200[01]\.png$/.test(url.pathname)));
+  assert.deepEqual(fixture.bitmapDraws.filter((args) => args.length === 8).sort(), [
+    [0, 0, 256, 256, 0, 0, 512, 512],
+    [256, 0, 256, 256, 0, 0, 512, 512],
+    [0, 256, 256, 256, 0, 0, 512, 512],
+    [256, 256, 256, 256, 0, 0, 512, 512],
+  ].sort());
+  assert.equal(fixture.closed(), 8);
+});
+
+for (const size of [256, 1024]) {
+  test(`personal ${size}-pixel tiles scale to the sheet grid at zoom 14 and crop correctly at zoom 15`, async (t) => {
+    const fixture = canvasFixture(t, async (blob) => (await blob.text()) === 'personal' ? size : 512);
+    t.mock.method(globalThis, 'fetch', async (url) =>
+      new Response(new URL(url).hostname === 'personal-heatmaps-external.strava.com' ? 'personal' : 'global'));
+    const signal = new AbortController().signal;
+    await renderMapSheet(mapSheetRegion(boundsFor(6200, 12000, 2, 2), 14),
+      personalLayer, signal, () => {});
+    assert.deepEqual(fixture.bitmapDraws, [[0, 0, size, size, 0, 0, 512, 512]]);
+    fixture.bitmapDraws.length = 0;
+    await renderMapSheet(mapSheetRegion(boundsFor(6201, 12001, 1, 1)),
+      [layer, personalLayer], signal, () => {});
+    assert.deepEqual(fixture.bitmapDraws, [
+      [0, 0],
+      [size / 2, size / 2, size / 2, size / 2, 0, 0, 512, 512],
+    ]);
+    assert.equal(fixture.closed(), 3);
+  });
+}
+
 test('map sheets composite every enabled layer in configured order at its own opacity', async (t) => {
   const fixture = canvasFixture(t);
   const layers = getLayerConfigs([
@@ -390,6 +459,19 @@ test('rendering rejects oversized selections, invalid sources, expired auth, mis
   await assert.rejects(renderMapSheet(region, invalid, controller.signal, () => {}), /Log into Strava/);
   controller.abort();
   await assert.rejects(renderMapSheet(region, layer, controller.signal, () => {}), { name: 'AbortError' });
+});
+
+test('rendering rejects nonsquare tiles with their dimensions and releases the bitmap', async (t) => {
+  canvasFixture(t);
+  let closed = false;
+  t.mock.method(globalThis, 'fetch', async () => new Response('png'));
+  t.mock.method(globalThis, 'createImageBitmap', async () => ({
+    width: 512, height: 256, close() { closed = true; },
+  }));
+  const selected = mapSheetRegion(boundsFor(6200, 12000, 1, 1));
+  await assert.rejects(renderMapSheet(selected, layer, new AbortController().signal, () => {}),
+    /unexpected heatmap tile size \(512x256\)/);
+  assert.equal(closed, true);
 });
 
 function uploadOptions(overrides = {}) {
@@ -659,6 +741,26 @@ function selectionControls(panel) {
 }
 
 for (const renderer of ['google', 'leaflet']) {
+  test(`${renderer} personal resolution caps at 14 and clamps a saved 15 while preserving lower choices`, async (t) => {
+    const document = new Element('document');
+    document.createElement = (tag) => new Element(tag);
+    globalValue(t, 'document', document);
+    const fixture = selectionMap(renderer);
+    globalValue(t, 'window', { google: fixture.google });
+    for (const stored of [null, '15', '10']) {
+      globalValue(t, 'localStorage', { getItem: () => stored, setItem() {} });
+      const work = selectWithLimit(fixture.map, new AbortController().signal, (zoom) => `Personal Z${zoom}`, 100, 14);
+      const { resolution, nameInput, confirm } = selectionControls(selectionPanel(fixture.container));
+      const expected = stored === '10' ? 10 : 14;
+      assert.equal(resolution.value, String(expected));
+      assert.equal(nameInput.value, `Personal Z${expected}`);
+      assert.deepEqual(resolution.children.map((option) => option.value),
+        Array.from({ length: 12 }, (_, index) => String(index + 3)));
+      confirm.click();
+      assert.equal((await work).region.zoom, expected);
+    }
+  });
+
   test(`${renderer} suggested names follow restored and changed resolutions without overwriting custom names`, async (t) => {
     const document = new Element('document');
     document.createElement = (tag) => new Element(tag);
@@ -1295,18 +1397,22 @@ test('Add menu selects at any zoom, waits for confirmation, then saves privately
     controls.cancel.handlers.click();
     await new Promise((resolve) => setImmediate(resolve));
   }
-  for (const period of ['global', 'weekly']) {
+  for (const period of ['global', 'weekly', 'personal']) {
     const custom = getLayerConfigs([{
       activity: 'run', color: 'grayscale', period, gradientName,
       gradientEmoji: '🌲',
-    }], true, '0', true)[0];
+    }], true, '0', true, false, '12345')[0];
     for (const multiple of [false, true]) {
       activeLayers = multiple ? [custom, layer] : custom;
       button.handlers.click();
       const controls = selectionControls(selectionPanel(selection.container));
-      const expected = `All Foot Sports${period === 'weekly' ? ' (Weekly)' : ''} ${gradientName}` +
-        `${multiple ? ' + All Foot Sports Orange' : ''} Z15 ${new Date().toISOString().slice(0, 10)}`;
+      const suffix = { global: '', weekly: ' (Weekly)', personal: ' (Personal)' }[period];
+      const zoom = period === 'personal' && !multiple ? 14 : 15;
+      const expected = `All Foot Sports${suffix} ${gradientName}` +
+        `${multiple ? ' + All Foot Sports Orange' : ''} Z${zoom} ${new Date().toISOString().slice(0, 10)}`;
       assert.equal(controls.nameInput.value, expected);
+      assert.equal(controls.resolution.value, String(zoom));
+      assert.equal(controls.resolution.children.at(-1).value, String(zoom));
       controls.cancel.handlers.click();
       await new Promise((resolve) => setImmediate(resolve));
     }

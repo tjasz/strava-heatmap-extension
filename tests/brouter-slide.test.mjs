@@ -5,6 +5,7 @@ import { installBrouterSlide, slideSegment } from '../src/clients/brouter.de/sli
 import { project, unproject } from '../src/clients/www.openstreetmap.org/slide/algorithm.js';
 import { deflateSync } from 'node:zlib';
 import { runInNewContext } from 'node:vm';
+import { getLayerConfigs, parseLayerPresets } from '../src/clients/common/layers.js';
 
 class Element {
   constructor() {
@@ -24,6 +25,9 @@ const layer = {
   name: 'Run',
   template: 'https://content-a.strava.com/identified/globalheat/run/grayscale/{z}/{x}/{y}.png',
 };
+const personalLayer = getLayerConfigs(
+  [{ activity: 'run', color: 'blue', period: 'personal' }], true, '0', false, false, '12345',
+)[0];
 const at = (x, y = 0) => new LatLng(y, x);
 function fixture(t, fit, options = {}) {
   const button = new Element();
@@ -590,28 +594,88 @@ function png(paint) {
     chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-test('real tile-to-Slide pipeline traces a curved ridge and fixes both clicked endpoints', async (t) => {
-  const origin = project([-105, 40]).map((v) => Math.floor(v / 512) * 512);
+for (const sourceLayer of [layer, personalLayer]) test(`real tile-to-Slide pipeline traces ${sourceLayer.name} at its native zoom with fixed endpoints`, async (t) => {
+  const zoom = sourceLayer.zoomExtent?.[1] ?? 15;
+  const origin = project([-105, 40], zoom).map((v) => Math.floor(v / 512) * 512);
   const center = (y) => 220 + 24 * Math.sin((y - 180) * Math.PI / 140);
   const tile = png((x, y) => Math.round(255 * Math.exp(-((x - center(y)) ** 2) / 8)));
   const fetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = fetch; });
   globalThis.fetch = async (url) => {
     const path = new URL(url).pathname.split('/');
-    const x = Number(path.at(-2)), y = Number(path.at(-1).replace('.png', ''));
+    assert.equal(Number(path.at(-3)), zoom);
+    const x = Number(path.at(-2)), y = Number(path.at(-1).replace(/(?:@2x)?\.png$/, ''));
     return x * 512 === origin[0] && y * 512 === origin[1]
       ? new Response(tile) : new Response(null, { status: 404 });
   };
-  const points = [[220, 180], [220, 320]].map(([x, y]) => unproject([origin[0] + x, origin[1] + y]));
-  const result = await slideSegment(points, layer, new AbortController().signal, () => {});
+  const points = [[220, 180], [220, 320]].map(([x, y]) => unproject([origin[0] + x, origin[1] + y], zoom));
+  const result = await slideSegment(points, sourceLayer, new AbortController().signal, () => {});
   assert.deepEqual(result.coordinates[0], points[0]);
   assert.deepEqual(result.coordinates.at(-1), points[1]);
   assert.ok(result.coordinates.length > 2);
-  assert.ok(result.coordinates.some((point) => project(point)[0] - origin[0] > 240));
+  assert.ok(result.coordinates.some((point) => project(point, zoom)[0] - origin[0] > 240));
   assert.ok(result.coordinates.every((point) => {
-    const [x, y] = project(point).map((v, i) => v - origin[i]);
+    const [x, y] = project(point, zoom).map((v, i) => v - origin[i]);
     return Math.abs(x - center(y)) < 3;
   }), 'path must follow the ridge, not merely produce extra vertices');
+});
+
+test('BRouter selects, restores and falls back to personal Slide overlays', async () => {
+  const source = readFileSync(new URL('../src/clients/brouter.de/index.js', import.meta.url), 'utf8')
+    .replace(/^import[\s\S]*?from ['"][^'"]+['"];?/gm, '');
+  const overlays = [];
+  const enabled = new Set();
+  const listeners = {};
+  class Hash {}
+  class LayersTab {
+    addOverlay(layer) { overlays.push(layer); }
+    removeLayer() {}
+  }
+  class Routing {
+    _events = { route: [{ ctx: new Hash() }] };
+  }
+  const control = new LayersTab();
+  const routing = new Routing();
+  const map = {
+    _events: { baselayerchange: [{ ctx: control }], route: [{ ctx: routing }] },
+    getPane: () => ({ style: {} }),
+    on(name, callback) { listeners[name] = callback; },
+    hasLayer: (layer) => enabled.has(layer),
+    addLayer(layer) { enabled.add(layer); listeners.overlayadd?.({ layer }); },
+    removeLayer(layer) { enabled.delete(layer); listeners.overlayremove?.({ layer }); },
+  };
+  let getSlideLayer;
+  runInNewContext(source, {
+    console, getLayerConfigs, parseLayerPresets,
+    document: { querySelector: (selector) => selector === '#mdi-vector-line' ? {} : { dataset: {
+      version: '0', authenticated: 'true', athleteId: '12345',
+      layers: 'run:blue:personal;ride:orange',
+    } } },
+    window: {
+      BR: { debug: { map }, LayersTab, Routing },
+      L: { Hash, tileLayer: (template, options) => ({ template, options }) },
+    },
+    installGradientTileRecoloring() {},
+    injectHeatmapColorFilters() {},
+    setupAuthStatusChangeListener() {},
+    setupLayerPresetsChangeListener() {},
+    installBrouterSlide(routing, map, getLayer) {
+      getSlideLayer = getLayer;
+      return { invalidate() {} };
+    },
+  });
+  await new Promise(setImmediate);
+  assert.equal(getSlideLayer(), undefined);
+  map.addLayer(overlays[0]);
+  assert.equal(getSlideLayer().id, personalLayer.id);
+  assert.equal(overlays[0].options.maxNativeZoom, 14);
+  map.addLayer(overlays[1]);
+  assert.equal(getSlideLayer().id, 'strava-heatmap-ride');
+  map.removeLayer(overlays[1]);
+  assert.equal(getSlideLayer().id, personalLayer.id);
+  map.removeLayer(overlays[0]);
+  assert.equal(getSlideLayer(personalLayer.id).id, personalLayer.id);
+  assert.equal(map.hasLayer(overlays[0]), true);
 });
 
 test('missing tiles are an expected straight fallback, but HTTP failures remain errors', async (t) => {

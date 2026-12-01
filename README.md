@@ -203,6 +203,9 @@ https://github.com/user-attachments/assets/0b53814f-94b8-4ed1-9380-0b048f3b9e37
 
 With a Strava Heatmap overlay switched on and the extension signed in, an existing line can be snapped to the closest trace of that heatmap. Inspired by [Paul Mach's Slide](https://github.com/paulmach/slide/) and [Strava's iD integration](https://github.com/strava/iD).
 
+Personal layers use zoom-14 tiles; Global and Weekly layers use zoom-15 tiles,
+independent of the displayed map zoom.
+
 1. Log into Strava with the extension and enable a Strava heatmap overlay.
 2. Draw a rough line along the trail, or select an existing line. It can start and end on other roads or paths: the line is traced into those junctions.
 3. Press **Shift + S** (also right after drawing), or right-click the selected line and choose **Slide**.
@@ -259,7 +262,7 @@ server-side and cannot include it. To include a heatmap in a printed map, first
 
 1. Sign into Strava using the extension and select the activity layer in the Strava heatmap controls.
 2. Choose **Add > Line**, **Polygon**, or **Buffer** (and enter its radius), then select **Strava** in the map's **Snap To** dropdown. The measure tool also supports Strava snapping.
-3. Zoom to `z=15` or higher, then **click anywhere to begin**. Strava suggests paths from that exact point, shown in semitransparent yellow. A hovered option becomes wider and brighter and previews the path up to your cursor; click to confirm that draft.
+3. Zoom to `z=15` or higher (`z=14` for Personal), then **click anywhere to begin**. Strava suggests paths from that exact point, shown in semitransparent yellow. A hovered option becomes wider and brighter and previews the path up to your cursor; click to confirm that draft.
    Click away from the highlighted options to add a straight segment, just as with CalTopo's other snap sources. Every confirmed point generates a fresh set of suggestions.
 4. Use CalTopo's normal **Undo** (or **Esc**) to remove a segment, and finish or save normally. CalTopo still handles polygon closing and buffer geometry. To snap a polygon's final edge too, click back on its starting point before finishing.
    Double-click to finish.
@@ -279,7 +282,7 @@ grid at every anchor, regardless of the previous drawing direction.
 Sample endpoints can move onto nearby heat; clicked anchors remain exact.
 
 Paths fully contained in a longer path are removed. Paths sharing at least
-90% of **both** trajectories (within one `z=15` heatmap
+90% of **both** trajectories (within one native-resolution heatmap
 pixel) merge into a common trunk ending at their branching point. Choosing that
 point generates new options for the branches. Deduplication repeats after
 truncation to remove newly redundant trunks. All remaining options are shown,
@@ -319,7 +322,9 @@ other item you are creating first; CalTopo allows only one new item at a time,
 including heatmap map sheets.
 Use the **Resolution** dropdown to choose a tile zoom level from **3–15** (higher
 values provide more detail). It defaults to your last selection saved in CalTopo's
-local storage, or **15** if none has been saved.
+local storage, or **15** if none has been saved. If only Personal layers are included,
+the maximum and default are **14**, and a saved **15** is reduced to **14**.
+Mixed sheets still offer **15**, enlarging Personal tiles from **14**.
 A square of tiles at that resolution starts centered on your map view, using the largest
 whole-tile square that fits with room for its handles, from 1-by-1 up to 10-by-10.
 The initial square is also capped by `mapsheetmaxsize`.
@@ -373,6 +378,8 @@ drawing, to toggle Slide mode. Like straight-line mode, the Slide button is
 hidden when not editing. Each new segment follows the selected Strava
 heatmap between your clicked points; the endpoints stay fixed. With several
 overlays enabled, Slide follows the most recently enabled overlay.
+Personal layers use zoom-14 tiles; Global and Weekly layers use zoom-15 tiles,
+independent of the displayed map zoom.
 If there is no usable trail, the segment stays straight. Tile, login, and
 area-limit errors are shown beside the map controls and also leave the segment
 straight. Slide and straight-line mode are mutually exclusive: turning one on

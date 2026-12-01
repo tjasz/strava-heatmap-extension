@@ -4,11 +4,15 @@ import { deflateSync } from 'node:zlib';
 import { metersPerPixel, project, unproject, slidePaths, smoothSlidePath } from '../src/clients/www.openstreetmap.org/slide/algorithm.js';
 import { loadSlideOptions, sampleSlideTargets, selectSlideOptions } from '../src/clients/caltopo.com/snap-network.js';
 import { installCalTopoSnap } from '../src/clients/caltopo.com/snap.js';
+import { getLayerConfigs } from '../src/clients/common/layers.js';
 
 const layer = {
   name: 'All Foot Sports (Blue)',
   template: 'https://content-a.strava.com/identified/globalheat/run/blue/{z}/{x}/{y}.png',
 };
+const personalLayer = getLayerConfigs(
+  [{ activity: 'run', color: 'blue', period: 'personal' }], true, '0', true, false, '12345',
+)[0];
 const origin = project([-105, 40]).map(Math.floor);
 const loc = ([x, y]) => unproject([origin[0] + x, origin[1] + y]);
 const pixel = (location) => project(location).map((value, i) => value - origin[i]);
@@ -544,6 +548,33 @@ test('below zoom 15, clicks remain available but no Slide search runs', async (t
   assert.equal(manager.polyline.length, 2);
 });
 
+test('personal Snap starts at zoom 14, survives native clears there, and invalidates below it', async (t) => {
+  let calls = 0;
+  const f = setup(t, async () => { calls++; return [option()]; }, personalLayer);
+  f.zoom(13);
+  f.manager.handleClick(f.event());
+  await f.integration.ready;
+  assert.equal(calls, 0);
+  assert.match(f.status.textContent, /level 14/);
+  f.zoom(14);
+  await f.integration.ready;
+  assert.equal(calls, 1);
+  f.auto.clear();
+  assert.equal(Object.keys(f.auto.features).length, 1);
+  f.zoom(16);
+  await f.integration.ready;
+  assert.equal(calls, 1);
+  f.zoom(13);
+  assert.equal(Object.keys(f.auto.features).length, 0);
+  f.zoom(14);
+  await f.integration.ready;
+  assert.equal(calls, 2);
+  f.layer(layer);
+  await f.integration.ready;
+  assert.equal(calls, 2);
+  assert.match(f.status.textContent, /level 15/);
+});
+
 for (const zoom of [14, 15]) {
   test(`with no enabled layer at zoom ${zoom}, prompts to enable one and still draws straight segments`, async (t) => {
     let calls = 0;
@@ -699,11 +730,12 @@ function pngChunk(type, data) {
   return chunk;
 }
 
-test('the 1 km grid fits the existing tile budget and drops contained interior targets', async (t) => {
-  const anchor = loc([64, 64]), heatY = Math.round(project(anchor)[1]);
+for (const sourceLayer of [layer, personalLayer]) test(`the 1 km grid loads native tiles and preserves coordinates for ${sourceLayer.name}`, async (t) => {
+  const zoom = sourceLayer.zoomExtent?.[1] ?? 15;
+  const anchor = loc([64, 64]), heatY = Math.round(project(anchor, zoom)[1]);
   const previous = globalThis.fetch, requests = [];
   globalThis.fetch = async (url) => {
-    const [, z, tx, ty] = new URL(url).pathname.match(/\/(\d+)\/(\d+)\/(\d+)\.png$/).map(Number);
+    const [, z, tx, ty] = new URL(url).pathname.match(/\/(\d+)\/(\d+)\/(\d+)(?:@2x)?\.png$/).map(Number);
     requests.push(z);
     const rows = Buffer.alloc(513 * 512);
     for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) {
@@ -717,13 +749,13 @@ test('the 1 km grid fits the existing tile budget and drops contained interior t
     ]));
   };
   t.after(() => { globalThis.fetch = previous; });
-  const options = await loadSlideOptions(anchor, layer, new AbortController().signal);
+  const options = await loadSlideOptions(anchor, sourceLayer, new AbortController().signal);
   assert.equal(options.length, 2);
   assert.ok(requests.length <= 16);
-  assert.ok(requests.every((zoom) => zoom === 15));
+  assert.ok(requests.every((value) => value === zoom));
   for (const option of options) {
     assert.deepEqual(option.coordinates[0], anchor);
-    assert.ok(option.coordinates.every((point) => Math.abs(project(point)[1] - heatY) <= 1.5));
+    assert.ok(option.coordinates.every((point) => Math.abs(project(point, zoom)[1] - heatY) <= 1.5));
     assert.ok(option.length > 0 && Number.isFinite(option.score));
   }
 });
