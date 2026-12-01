@@ -68,7 +68,7 @@ export function selectSlideOptions(paths, raster) {
   const options = candidates.map((path) => {
     const cost = path.costs.at(-1), length = path.lengths.at(-1) * path.scale;
     return {
-      coordinates: path.points.map((point) => unproject(point, SLIDE_ZOOM)),
+      coordinates: path.points.map((point) => unproject(point, raster?.zoom ?? SLIDE_ZOOM)),
       cost, length, score: cost / length,
     };
   }).sort((a, b) => a.score - b.score);
@@ -91,6 +91,7 @@ export function selectSlideOptions(paths, raster) {
 export async function loadSlideOptions(anchor, layer, signal, onProgress = () => {}) {
   const targets = sampleSlideTargets(anchor);
   const source = {
+    maxZoom: layer.zoomExtent?.[1],
     url: ([x, y, z]) => layer.template.replace('{z}', z).replace('{x}', x).replace('{y}', y),
   };
   onProgress('Loading Strava heatmap...');

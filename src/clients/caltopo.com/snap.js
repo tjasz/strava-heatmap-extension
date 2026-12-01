@@ -82,7 +82,8 @@ export function installCalTopoSnap(manager, getLayer, propose = loadSlideOptions
     // Native double-click finishing removes the moving cursor when snap exists.
     if (anchors.length) auto.reference = { coordinates: anchors.at(-1), snap: {} };
   };
-  const signature = () => JSON.stringify([anchors.at(-1), map.getZoom() >= 15, getLayer()?.template]);
+  const minZoom = () => Math.min(15, getLayer()?.zoomExtent?.[1] ?? 15);
+  const signature = () => JSON.stringify([anchors.at(-1), map.getZoom() >= minZoom(), getLayer()?.template]);
   const generate = () => {
     clearOptions();
     if (auto.source !== SOURCE || !auto.map) return;
@@ -96,8 +97,8 @@ export function installCalTopoSnap(manager, getLayer, propose = loadSlideOptions
       showStatus(BEGIN);
       return;
     }
-    if (map.getZoom() < 15) {
-      showStatus('Zoom in to level 15 or higher for Slide options. Click anywhere to draw a straight segment.');
+    if (map.getZoom() < minZoom()) {
+      showStatus(`Zoom in to level ${minZoom()} or higher for Slide options. Click anywhere to draw a straight segment.`);
       return;
     }
     const anchor = anchors.at(-1).slice();
@@ -172,7 +173,7 @@ export function installCalTopoSnap(manager, getLayer, propose = loadSlideOptions
   const clear = auto.clear;
   auto.clear = function (force, ...args) {
     if (this.source !== SOURCE) return clear.call(this, force, ...args);
-    if (force || map.getZoom() < 15) {
+    if (force || map.getZoom() < minZoom()) {
       if (this.features !== this.data[SOURCE].features) clear.call(this, true, ...args);
       clearOptions();
       markAnchor();

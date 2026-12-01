@@ -11,6 +11,10 @@ const INITIAL_VIEW_PADDING = 16;
 const MAX_LATITUDE = 85.0511287798066;
 const MENU_ID = 'strava-heatmap-map-sheet';
 
+function mapSheetMaxZoom(layers) {
+  return Math.min(MAX_ZOOM, Math.max(...layers.map((layer) => layer.zoomExtent?.[1] ?? MAX_ZOOM)));
+}
+
 function checkAbort(signal) {
   if (signal.aborted) throw new DOMException('Map sheet cancelled.', 'AbortError');
 }
@@ -129,14 +133,14 @@ export function moveMapSheetSelection(region, dx, dy) {
   return regionFromTiles(x, x + region.columns - 1, y, y + region.rows - 1, region.zoom);
 }
 
-export function selectMapSheetRegion(map, signal, getSuggestedTitle, maxTiles) {
-  let zoom = MAX_ZOOM;
+export function selectMapSheetRegion(map, signal, getSuggestedTitle, maxTiles, maxZoom = MAX_ZOOM) {
+  let zoom = maxZoom;
   try {
     const stored = localStorage.getItem(RESOLUTION_KEY);
     if (stored !== null) {
       const value = Number(stored);
-      if (Number.isInteger(value) && value >= MIN_ZOOM && value <= MAX_ZOOM) zoom = value;
-      else console.warn('[StravaHeatmapExt] Invalid saved map sheet resolution; using 15.', stored);
+      if (Number.isInteger(value) && value >= MIN_ZOOM && value <= MAX_ZOOM) zoom = Math.min(value, maxZoom);
+      else console.warn(`[StravaHeatmapExt] Invalid saved map sheet resolution; using ${maxZoom}.`, stored);
     }
   } catch (error) {
     console.warn('[StravaHeatmapExt] Could not restore CalTopo map sheet resolution.', error);
@@ -190,7 +194,7 @@ export function selectMapSheetRegion(map, signal, getSuggestedTitle, maxTiles) {
     resolutionLabel.className = 'strava-heatmap-map-sheet-name';
     resolutionLabel.textContent = 'Resolution';
     const resolution = document.createElement('select');
-    for (let value = MIN_ZOOM; value <= MAX_ZOOM; value++) {
+    for (let value = MIN_ZOOM; value <= maxZoom; value++) {
       const option = document.createElement('option');
       option.value = String(value);
       option.textContent = String(value);
@@ -540,6 +544,9 @@ export async function renderMapSheet(region, layer, signal, progress, maxTiles) 
   }
   const layers = Array.isArray(layer) ? layer : layer ? [layer] : [];
   if (!layers.length) throw new Error('Enable a Strava heatmap layer before saving a map sheet.');
+  if (region.zoom > mapSheetMaxZoom(layers)) {
+    throw new Error(`Choose a resolution up to zoom ${mapSheetMaxZoom(layers)} for these layers.`);
+  }
   const sources = layers.map((layer) => {
     const color = new URL(layer.template).searchParams.get('heatmap-color');
     if (!PALETTES[color]) throw new Error('Choose a supported Strava heatmap color.');
@@ -548,7 +555,7 @@ export async function renderMapSheet(region, layer, signal, progress, maxTiles) 
       throw new Error('Choose a heatmap opacity between 0 and 100%.');
     }
     return {
-      color, opacity,
+      color, opacity, zoom: Math.min(region.zoom, layer.zoomExtent?.[1] ?? MAX_ZOOM),
       url: ([x, y, z]) => layer.template.replace('{z}', z).replace('{x}', x).replace('{y}', y),
     };
   });
@@ -580,17 +587,23 @@ export async function renderMapSheet(region, layer, signal, progress, maxTiles) 
       const { x, y } = jobs[next++];
       tileContext.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
       for (const source of sources) {
-        const blob = await request(slideTileURL(source, x, y, region.zoom), {
+        const scale = 2 ** (region.zoom - source.zoom);
+        const blob = await request(slideTileURL(source, Math.floor(x / scale), Math.floor(y / scale), source.zoom), {
           credentials: 'omit',
         }, controller.signal, 20000, (response) => response.blob());
         const image = await createImageBitmap(blob);
         try {
-          if (image.width !== TILE_SIZE || image.height !== TILE_SIZE) {
-            throw new Error('Strava returned an unexpected heatmap tile size.');
+          if (!image.width || image.width !== image.height) {
+            throw new Error(`Strava returned an unexpected heatmap tile size (${image.width}x${image.height}).`);
           }
           checkAbort(controller.signal);
           colorContext.clearRect(0, 0, TILE_SIZE, TILE_SIZE);
-          colorContext.drawImage(image, 0, 0);
+          if (scale === 1 && image.width === TILE_SIZE) colorContext.drawImage(image, 0, 0);
+          else {
+            const size = image.width / scale;
+            colorContext.drawImage(image, (x % scale) * size, (y % scale) * size, size, size,
+              0, 0, TILE_SIZE, TILE_SIZE);
+          }
           const pixels = colorContext.getImageData(0, 0, TILE_SIZE, TILE_SIZE);
           colorizeMapSheetPixels(pixels.data, source.color);
           colorContext.putImageData(pixels, 0, 0);
@@ -659,8 +672,13 @@ export function mapSheetAvailability({ pro, accountId, layer, busy }, maxTiles) 
   if (!pro || !accountId) return { enabled: false, pro: false, message: 'Save a private heatmap to your CalTopo account.' };
   if (busy) return { enabled: false, pro: true, message: 'A Strava map sheet is being saved...' };
   const layers = Array.isArray(layer) ? layer : layer ? [layer] : [];
-  if (!layers.length || layers.some((layer) =>
-    !/^\/(identified\/globalheat|weeklyheat)\//.test(new URL(layer.template).pathname))) {
+  if (!layers.length || layers.some((layer) => {
+    const url = new URL(layer.template);
+    return !(
+      (url.hostname === 'content-a.strava.com' && /^\/(identified\/globalheat|weeklyheat)\//.test(url.pathname)) ||
+      (url.hostname === 'personal-heatmaps-external.strava.com' && /^\/tiles\/\d+\/grayscale\//.test(url.pathname))
+    );
+  })) {
     return { enabled: false, pro: true, message: 'Sign into Strava using the extension and enable a heatmap layer.' };
   }
   return {
@@ -776,6 +794,7 @@ export function installCalTopoMapSheets(getLayers, getMap, maxTiles = 0) {
     document.querySelector('.expandedMenu img[src$="/menu-close.svg"]')?.click();
     const selected = getLayers();
     const layers = Array.isArray(selected) ? selected : [selected];
+    const maxZoom = mapSheetMaxZoom(layers);
     const names = layers.map((layer) => {
       const color = new URL(layer.template).searchParams.get('heatmap-color');
       const paletteName = layer.gradientName ??
@@ -791,7 +810,7 @@ export function installCalTopoMapSheets(getLayers, getMap, maxTiles = 0) {
     const heading = document.createElement('h2');
     heading.textContent = 'Map Sheet from Strava Heatmap';
     const name = document.createElement('p');
-    name.textContent = getSuggestedTitle(MAX_ZOOM);
+    name.textContent = getSuggestedTitle(maxZoom);
     const privacy = document.createElement('p');
     privacy.textContent = 'Share publicly: Off. Heatmap map sheets are saved privately.';
     const status = document.createElement('p');
@@ -822,7 +841,7 @@ export function installCalTopoMapSheets(getLayers, getMap, maxTiles = 0) {
       if (!releaseCreation) return;
       getLayers(true);
       const progress = (message) => { status.textContent = message; };
-      const selection = await selectMapSheetRegion(getMap(), controller.signal, getSuggestedTitle, maxTiles);
+      const selection = await selectMapSheetRegion(getMap(), controller.signal, getSuggestedTitle, maxTiles, maxZoom);
       if (!selection) return;
       const { region, title: sheetTitle } = selection;
       name.textContent = sheetTitle;

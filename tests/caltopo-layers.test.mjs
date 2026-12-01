@@ -836,9 +836,19 @@ for (const renderer of ['leaflet', 'google']) {
   });
 }
 
-test('CalTopo Snap and map sheets skip personal layers', () => {
+test('CalTopo Snap and map sheets include personal layers in activation order and fallback', () => {
   const current = fixture('leaflet', undefined, 'run:orange:personal;ride:purple');
   current.getSheetLayers(true);
+  assert.deepEqual(Array.from(current.getSheetLayers(), ({ id }) => id), ['strava-heatmap-run-personal']);
+  assert.equal(current.getSnapLayer().id, 'strava-heatmap-run-personal');
+  current.row(1).button.handlers.click();
+  assert.deepEqual(Array.from(current.getSheetLayers(), ({ id }) => id),
+    ['strava-heatmap-run-personal', 'strava-heatmap-ride']);
+  assert.equal(current.getSnapLayer().id, 'strava-heatmap-ride');
+  current.row(0).button.handlers.click();
+  current.row(0).button.handlers.click();
+  assert.equal(current.getSnapLayer().id, 'strava-heatmap-run-personal');
+  current.row(0).button.handlers.click();
   assert.deepEqual(Array.from(current.getSheetLayers(), ({ id }) => id), ['strava-heatmap-ride']);
   assert.equal(current.getSnapLayer().id, 'strava-heatmap-ride');
 });

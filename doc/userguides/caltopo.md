@@ -65,7 +65,7 @@ The live overlay does **not** appear in CalTopo's print preview. PDFs are render
 
 ## Snap drawing segments to Strava
 
-The extension adds a "Strava" option to the line and polygon tools' **Snap To** dropdown. Selecting it enables route suggestions that follow paths on the topmost enabled Global or Weekly Strava heatmap layer; Personal layers are skipped.
+The extension adds a "Strava" option to the line and polygon tools' **Snap To** dropdown. Selecting it enables route suggestions that follow paths on the topmost enabled Global, Weekly, or Personal Strava heatmap layer.
 
 Strava snapping suggests continuations along heatmap trails as you draw. These suggestions come from heatmap imagery, not mapped trail data, so always review them before saving, especially at forks.
 
@@ -73,7 +73,7 @@ Strava snapping suggests continuations along heatmap trails as you draw. These s
 
 1. Sign into Strava using the extension and select the activity layer in the Strava heatmap controls.
 2. Choose **Add > Line**, **Polygon**, or **Buffer** (and enter its radius), then choose **Strava** in the map's **Snap To** dropdown. The measure tool also supports Strava snapping.
-3. Zoom to **Z15 or higher**, then click anywhere to begin. Your clicked starting point remains exact.
+3. Zoom to **Z15 or higher** (**Z14** for Personal), then click anywhere to begin. Your clicked starting point remains exact.
 4. Suggested paths appear in semitransparent yellow. Hover over an option to make it wider and brighter and preview the path up to your cursor. Click to confirm that draft.
 5. Every confirmed point generates fresh suggestions. Click away from highlighted options to add a straight segment, just as with CalTopo's other snap sources.
 6. Use CalTopo's normal **Undo** or **Esc** to remove a segment. Double-click to finish, and save normally.
@@ -101,7 +101,7 @@ If suggestions cannot cross a gap, click off the options to draw a straight segm
 
 You can configure multiple layers for the same sport, including layers of the same heatmap type with different colors. Use the extension settings to manage the available layers.
 
-**Personal (Premium)** shows all of your own activities, including private ones and areas you've hidden from others, but not commutes. The sport menu is the same as for the global heatmap, though Strava doesn't seem to serve personal tiles for every sport. Strava serves personal tiles only up to zoom 14, so closer zooms enlarge the zoom 14 tiles. Snap and map sheets skip personal layers.
+**Personal (Premium)** shows all of your own activities, including private ones and areas you've hidden from others, but not commutes. The sport menu is the same as for the global heatmap, though Strava doesn't seem to serve personal tiles for every sport. Strava serves personal tiles only up to zoom 14, so closer zooms enlarge the zoom 14 tiles. Snap supports personal layers at Z14 and higher.
 
 ![Configuring Strava Heatmap Layers](../../images/screenshot3.png)
 

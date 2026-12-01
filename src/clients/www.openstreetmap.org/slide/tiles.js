@@ -3,7 +3,7 @@
  *
  * Slippy-map tiles are 512×512 pixel images addressed by (z, x, y). The
  * projected pixel coordinates produced by algorithm.js live in the same grid
- * at zoom 15, so tile (x, y) covers pixel range [x·512, x·512+512) — which is
+ * at the source zoom (normally 15), so tile (x, y) covers pixel range [x·512, x·512+512) — which is
  * exactly how loadSlideTiles() turns the line's bounding box into tile
  * indices.
  *
@@ -28,8 +28,12 @@ export function slideTileURL(source, x, y, zoom) {
   const parsed = new URL(url);
   if (
     parsed.protocol !== 'https:' ||
-    parsed.hostname !== 'content-a.strava.com' ||
-    !/^\/(identified\/globalheat\/[^/]+\/[^/]+\/\d+\/\d+\/\d+\.png|weeklyheat\/\d+\/\d+\/\d+)$/.test(parsed.pathname)
+    !(
+      (parsed.hostname === 'content-a.strava.com' &&
+        /^\/(identified\/globalheat\/[^/]+\/[^/]+\/\d+\/\d+\/\d+\.png|weeklyheat\/\d+\/\d+\/\d+)$/.test(parsed.pathname)) ||
+      (parsed.hostname === 'personal-heatmaps-external.strava.com' &&
+        /^\/tiles\/\d+\/grayscale\/\d+\/\d+\/\d+@2x\.png$/.test(parsed.pathname))
+    )
   ) {
     throw new Error('Log into Strava using the extension before using Slide.');
   }
@@ -47,7 +51,7 @@ async function decodeTile(blob, z, x, y, signal) {
 // `bounds` is the padded pixel area from lineBounds(); it is passed on to the
 // raster builder so downloaded tiles and raster share one coordinate system.
 export async function loadSlideTiles(locations, source, signal, onProgress) {
-  const zoom = SLIDE_ZOOM;
+  const zoom = Math.min(SLIDE_ZOOM, source.maxZoom ?? SLIDE_ZOOM);
   // Pad the line's bounding box by the widest search radius plus the contrast
   // neighbourhood: adaptive widening in the algorithm is only useful when the
   // imagery around the line has actually been downloaded.
