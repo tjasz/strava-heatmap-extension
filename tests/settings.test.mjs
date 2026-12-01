@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import { ACTIVITY_OPTIONS, COLOR_OPTIONS, normalizeGradientStops } from '../src/clients/common/layers.js';
+import {
+  ACTIVITY_OPTIONS, COLOR_OPTIONS, normalizeGradientStops,
+  PERSONAL_FILTER_DEFAULTS, validPersonalDateRange,
+} from '../src/clients/common/layers.js';
 import {
   formatLayerPresets, validateLayerPresets, validateCustomGradients, resolveGradientLayers,
   getGradientOrder,
@@ -67,6 +70,69 @@ function element(tagName) {
   }
   return node;
 }
+
+test('personal controls edit flags and dates and restore their values on rerender', async () => {
+  const source = (await readFile(new URL('../src/popups/settings.js', import.meta.url), 'utf8'))
+    .replace(/^import[\s\S]*?from ['"][^'"]+['"];?/gm, '');
+  let item;
+  const list = element('ul');
+  const context = vm.createContext({
+    document: {
+      createElement: element,
+      getElementById: (id) => id === 'layer-list' ? list : element('h1'),
+      addEventListener() {},
+      querySelectorAll: () => list.children,
+    },
+    getExtensionName: () => 'Strava Heatmap',
+    ACTIVITY_OPTIONS, COLOR_OPTIONS, PALETTES, getGradientOrder, normalizeGradientStops,
+    PERSONAL_FILTER_DEFAULTS, validPersonalDateRange,
+  });
+  vm.runInContext(source, context);
+  context.updateApplyButton = () => { item = list.children[0]; };
+  await context.renderLayers([{ activity: 'all', color: 'blue', period: 'personal' }]);
+  const input = (key) => item.querySelector(`.personal-${key}`);
+  assert.equal(item.querySelector('.personal-options').tagName, 'details');
+  assert.equal(item.querySelector('.personal-options').parentElement,
+    item.querySelector('.layer-main'));
+  assert.equal(item.querySelector('summary').textContent, 'Activity Filters');
+  assert.equal(Boolean(item.querySelector('.personal-options').open), false);
+  assert.equal(item.querySelector('.personal-options').querySelectorAll('input').length, 8);
+  item.querySelector('.personal-options').open = true;
+  assert.equal(item.querySelectorAll('input').filter((node) => node.type === 'checkbox').length, 6);
+  for (const [key, value] of Object.entries(PERSONAL_FILTER_DEFAULTS)) {
+    assert.equal(input(key).checked, value);
+    input(key).checked = !value;
+    input(key).onchange();
+    assert.equal(input(key).checked, !value);
+    assert.equal(item.querySelector('.personal-options').open, true);
+  }
+  assert.equal(input('filter_start').disabled, true);
+  assert.equal(item.querySelector('.personal-dates').hidden, true);
+  input('filterByDate').checked = true;
+  input('filterByDate').onchange();
+  assert.equal(item.querySelector('.personal-dates').hidden, false);
+  assert.equal(input('filter_start').disabled, false);
+  assert.equal(input('filter_end').required, true);
+  assert.ok(item.querySelector('.personal-date-error'));
+  for (const [key, value] of [['filter_start', '2026-11-01'], ['filter_end', '2026-11-30']]) {
+    input(key).value = value;
+    input(key).onchange();
+    assert.equal(input(key).value, value);
+  }
+  assert.equal(item.querySelector('.personal-date-error'), undefined);
+  assert.equal(validateLayerPresets(context.getCurrentLayers()), true);
+  input('filterByDate').checked = false;
+  input('filterByDate').onchange();
+  assert.equal(item.querySelector('.personal-dates').hidden, true);
+  assert.equal(input('filter_start').disabled, true);
+  assert.equal(input('filter_start').value, '2026-11-01');
+  for (const period of ['weekly', 'global']) {
+    item.querySelector('.layer-period').value = period;
+    item.querySelector('.layer-period').onchange();
+    assert.equal(item.querySelector('.personal-controls'), undefined);
+    assert.equal(context.getCurrentLayers()[0].personalFilters, undefined);
+  }
+});
 
 test('palette popup shows exact light/dark previews and supports selection and dismissal', async () => {
   const source = (await readFile(new URL('../src/popups/settings.js', import.meta.url), 'utf8'))
