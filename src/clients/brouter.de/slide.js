@@ -3,6 +3,7 @@ import { loadSlideTiles } from '../www.openstreetmap.org/slide/tiles.js';
 
 export async function slideSegment(locations, layer, signal, onProgress) {
   const source = {
+    maxZoom: layer.zoomExtent?.[1],
     url: ([x, y, z]) => layer.template
       .replace('{x}', x).replace('{y}', y).replace('{z}', z),
   };

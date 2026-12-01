@@ -50,7 +50,7 @@ async function main() {
   let applyingOverlays = false;
   const getSlideLayer = (restoreId) => {
     if (restoreId) {
-      const restored = layers.find(({ id, config }) => id === restoreId && !config.personal);
+      const restored = layers.find(({ id }) => id === restoreId);
       if (restored) {
         selectedId = restored.id;
         if (!map.hasLayer(restored.layer)) map.addLayer(restored.layer);
@@ -59,9 +59,8 @@ async function main() {
       console.warn('[StravaHeatmapExt] Saved BRouter Slide layer is no longer configured:', restoreId);
       return undefined;
     }
-    const usable = layers.filter(({ config }) => !config.personal);
-    const entry = usable.find(({ id, layer }) => id === selectedId && map.hasLayer(layer)) ??
-      usable.find(({ layer }) => map.hasLayer(layer));
+    const entry = layers.find(({ id, layer }) => id === selectedId && map.hasLayer(layer)) ??
+      layers.find(({ layer }) => map.hasLayer(layer));
     return entry?.config;
   };
   map.on('overlayadd', ({ layer }) => {
