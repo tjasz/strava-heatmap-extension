@@ -317,7 +317,6 @@ export function getLayerConfigs(
       short,
       legacy,
       period,
-      layer.gradientEmoji,
       athleteId,
       layer.personalFilters
     );
