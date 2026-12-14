@@ -166,7 +166,7 @@ test('palette popup shows exact light/dark previews and supports selection and d
   let changes = 0;
   const picker = context.createColorPicker('blue_dark', () => { changes++; });
   const select = picker.querySelector('.layer-color');
-  const trigger = picker.querySelector('.palette-trigger');
+  const trigger = picker.querySelector('.color-button');
   assert.equal(select.hidden, true);
   assert.equal(trigger.textContent, 'Blue (Dark)');
   assert.equal(trigger['aria-haspopup'], 'dialog');
@@ -222,7 +222,7 @@ test('palette popup shows exact light/dark previews and supports selection and d
   assert.equal(changes, 2, 'custom gradients remain selectable');
 
   const empty = context.createColorPicker(undefined, () => {});
-  assert.ok(empty.querySelector('.palette-trigger').className.includes('invalid'));
+  assert.ok(empty.querySelector('.color-button').className.includes('invalid'));
   assert.equal(empty.querySelector('.layer-color').value, '');
 });
 

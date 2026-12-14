@@ -94,7 +94,7 @@ function createColorPicker(selected, changeCallback) {
 
   const trigger = document.createElement('button');
   trigger.type = 'button';
-  trigger.className = 'palette-trigger';
+  trigger.className = 'color-button';
   trigger.classList.toggle('invalid', selected === undefined);
   trigger.textContent = options.find(([id]) => id === selected)?.[1] ?? '✨ Pick a Color';
   trigger.setAttribute('aria-label', `Color: ${trigger.textContent}`);
@@ -414,7 +414,7 @@ function createLayerItem(
   const colorPicker = createColorPicker(layer.gradientId ?? layer.color, async () => {
     await changeCallback();
     document.getElementById('layer-list').children[index]
-      ?.querySelector('.palette-trigger')?.focus();
+      ?.querySelector('.color-button')?.focus();
   });
   const periodSelect = createPeriodSelect(layer.period);
   periodSelect.onchange = () => changeCallback();
