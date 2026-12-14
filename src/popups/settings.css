@@ -213,6 +213,7 @@ main {
     min-width: 0;
   }
   
+  .layer-period,
   .activity,
   .color-button {
     display: flex;
@@ -231,6 +232,7 @@ main {
       no-repeat right 9px center;
   }
 
+  .layer-period:hover,
   .activity:hover,
   .color-button:hover {
     border-color: var(--border-hover);
