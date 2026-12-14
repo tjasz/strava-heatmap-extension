@@ -477,6 +477,68 @@ function createRibbon() {
   updateControls();
 }
 
+function setupLayerRipple(button, container) {
+  let pointerId;
+  let pending;
+  let origin;
+  let ripple;
+
+  const start = () => {
+    pending = undefined;
+    const { left, top, width, height } = button.getBoundingClientRect();
+    const x = Math.round(origin.x - left);
+    const y = Math.round(origin.y - top);
+    const diameter = Math.hypot(
+      Math.max(x, width - x) * 2 + 2,
+      Math.max(y, height - y) * 2 + 2,
+    );
+    const element = document.createElement('span');
+    element.className = 'strava-heatmap-ripple';
+    element.style.width = element.style.height = `${diameter}px`;
+    element.style.left = `${x - diameter / 2}px`;
+    element.style.top = `${y - diameter / 2}px`;
+    const child = document.createElement('span');
+    child.className = 'strava-heatmap-ripple-child';
+    element.appendChild(child);
+    container.appendChild(element);
+    ripple = { element, child };
+  };
+  const stop = (released = false) => {
+    if (pending !== undefined) {
+      window.clearTimeout(pending);
+      pending = undefined;
+      if (released) start();
+    }
+    if (ripple) {
+      const { element, child } = ripple;
+      child.className = 'strava-heatmap-ripple-child strava-heatmap-ripple-leaving';
+      window.setTimeout(() => element.remove(), 550);
+      ripple = undefined;
+    }
+    pointerId = undefined;
+  };
+
+  button.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || event.isPrimary === false || pointerId !== undefined) return;
+    pointerId = event.pointerId;
+    origin = { x: event.clientX, y: event.clientY };
+    if (event.pointerType === 'touch') pending = window.setTimeout(start, 80);
+    else start();
+  });
+  button.addEventListener('pointerup', (event) => {
+    if (event.pointerId === pointerId) stop(true);
+  });
+  for (const name of ['pointerleave', 'pointercancel', 'lostpointercapture']) {
+    button.addEventListener(name, (event) => {
+      if (event.pointerId === pointerId) stop();
+    });
+  }
+  button.addEventListener('pointermove', (event) => {
+    if (event.pointerType === 'touch' && event.pointerId === pointerId) stop();
+  });
+  button.addEventListener('blur', () => stop());
+}
+
 function createLayerControls(config) {
   const ribbon = document.createElement('li');
   ribbon.id = `${RIBBON_ID}-${config.id}`;
@@ -489,7 +551,7 @@ function createLayerControls(config) {
   stack.className = 'MuiStack-root css-12mbytc';
 
   const toggleButton = document.createElement('div');
-  toggleButton.className = 'MuiButtonBase-root MuiBox-root css-lp7ikr strava-heatmap-toggle';
+  toggleButton.className = 'MuiButtonBase-root MuiBox-root strava-heatmap-toggle';
   toggleButton.tabIndex = 0;
   toggleButton.setAttribute('role', 'button');
   toggleButton.setAttribute('aria-label', label);
@@ -541,7 +603,11 @@ function createLayerControls(config) {
     shortcutItem.appendChild(shortcut);
     titleGrid.appendChild(shortcutItem);
   }
-  toggleButton.append(swatch, titleGrid);
+  const touchRipple = document.createElement('span');
+  touchRipple.className = 'strava-heatmap-touch-ripple';
+  touchRipple.setAttribute('aria-hidden', 'true');
+  toggleButton.append(swatch, titleGrid, touchRipple);
+  setupLayerRipple(toggleButton, touchRipple);
 
   const controlsCollapse = document.createElement('div');
   controlsCollapse.id = `${ribbon.id}-controls`;

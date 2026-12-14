@@ -33,17 +33,36 @@ test('CalTopo preserves native selection check styling', async () => {
 test('CalTopo keeps swatches and names on one row without native generated layout classes', async () => {
   const css = await readFile(new URL('../src/clients/caltopo.com/index.css', import.meta.url), 'utf8');
   const toggle = css.match(/\.strava-heatmap-toggle\s*\{[^}]*\}/)[0];
-  assert.match(toggle, /background-color:\s*rgba\(200, 200, 200, 0\.1\)/);
+  assert.match(toggle, /background-color:\s*transparent/);
   assert.match(toggle, /display:\s*flex/);
   assert.match(toggle, /flex-direction:\s*row/);
   assert.match(toggle, /flex-wrap:\s*nowrap/);
   assert.match(toggle, /align-items:\s*center/);
+  assert.match(toggle, /position:\s*relative/);
+  const ripple = css.match(/\.strava-heatmap-touch-ripple\s*\{[^}]*\}/)[0];
+  assert.match(ripple, /overflow:\s*hidden/);
+  assert.match(ripple, /pointer-events:\s*none/);
+  assert.match(ripple, /position:\s*absolute/);
+  assert.match(ripple, /z-index:\s*0;/);
+  assert.match(ripple, /inset:\s*0px;/);
+  assert.match(ripple, /border-radius:\s*inherit/);
   const grid = css.match(/\.strava-heatmap-title-grid\s*\{[^}]*\}/)[0];
   assert.match(grid, /flex:\s*1;/);
   assert.match(grid, /min-width:\s*0;/);
   const title = css.match(/\.strava-heatmap-title\s*\{[^}]*\}/)[0];
   assert.match(title, /white-space:\s*nowrap/);
   assert.match(title, /text-overflow:\s*ellipsis/);
+});
+
+test('CalTopo distinguishes wide and mobile layer states without generated button classes', async () => {
+  const css = await readFile(new URL('../src/clients/caltopo.com/index.css', import.meta.url), 'utf8');
+  assert.match(css, /\.strava-heatmap-toggle:hover,[\s\S]*?background-color:\s*rgba\(100, 100, 100, 0\.1\)/);
+  const mobile = css.match(/\.main-mobile-dialog-wrapper \.strava-heatmap-toggle,[^{]+\{[^}]*\}/)[0];
+  for (const state of [':hover', ':focus', ':focus:hover', ':active']) {
+    assert.ok(mobile.includes(`.strava-heatmap-toggle${state}`));
+  }
+  assert.match(mobile, /background-color:\s*rgba\(200, 200, 200, 0\.1\)/);
+  assert.match(css, /\.main-mobile-dialog-wrapper \.strava-heatmap-title-grid > \.strava-heatmap-shortcut\s*\{\s*display:\s*none/);
 });
 
 test('CalTopo matches native selected swatch and SVG styles without generated classes', async () => {
@@ -180,7 +199,15 @@ function fixture(renderer, saved, initialPresets = presets, mapSheetMaxSize) {
     imap: { drawingManager: {} },
     setInterval: (callback) => { timers.push(callback); return timers.length; },
     clearInterval() {},
-    setTimeout: (callback) => { timeouts.push(callback); return timeouts.length; },
+    setTimeout: (callback, delay) => {
+      let cancelled = false;
+      const run = () => { if (!cancelled) callback(); };
+      run.delay = delay;
+      run.cancel = () => { cancelled = true; };
+      timeouts.push(run);
+      return run;
+    },
+    clearTimeout: (timer) => timer?.cancel(),
   };
   if (renderer === 'leaflet') {
     window.L = {
@@ -273,6 +300,12 @@ function fixture(renderer, saved, initialPresets = presets, mapSheetMaxSize) {
     invalidations: () => invalidations,
     authChanged: (value) => authChanged(value),
     presetsChanged: (value) => presetsChanged(value),
+    runTimeouts(delay) {
+      for (const timer of timeouts.filter((timer) => timer.delay === delay)) {
+        timeouts.splice(timeouts.indexOf(timer), 1);
+        timer();
+      }
+    },
     flush() {
       let attempts = 0;
       while (timeouts.length) {
@@ -312,6 +345,69 @@ test('mapbox (3D) waits for the style to finish loading instead of throwing', ()
 });
 
 for (const renderer of ['leaflet', 'google']) {
+  test(`${renderer} ripples cover the row from the press location and fade without toggling layers`, () => {
+    const f = fixture(renderer);
+    const { button } = f.row(0);
+    assert.ok(!button.className.includes('css-lp7ikr'));
+    button.getBoundingClientRect = () => ({ left: 20, top: 30, width: 200, height: 28 });
+    const root = button.children[2];
+    const event = { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 45, clientY: 40 };
+    button.handlers.pointerdown({ ...event, button: 2 });
+    assert.equal(root.children.length, 0);
+    button.handlers.pointerdown(event);
+    const ripple = root.children[0];
+    const radius = parseFloat(ripple.style.width) / 2;
+    assert.equal(parseFloat(ripple.style.left) + radius, 25);
+    assert.equal(parseFloat(ripple.style.top) + radius, 10);
+    assert.ok(radius >= Math.hypot(175, 18), 'circle must cover the farthest corner');
+    assert.equal(ripple.style.width, ripple.style.height);
+    button.handlers.pointerup({ pointerId: 2 });
+    assert.equal(ripple.children[0].className, 'strava-heatmap-ripple-child');
+    button.handlers.pointerup(event);
+    assert.ok(ripple.children[0].className.includes('strava-heatmap-ripple-leaving'));
+    assert.equal(root.children.length, 1, 'release must let the exit animation finish');
+    f.runTimeouts(550);
+    assert.equal(root.children.length, 0);
+    assert.equal(button.attributes['aria-pressed'], 'true', 'ripple events must not toggle the layer');
+    button.handlers.keydown({ key: 'Enter', preventDefault() {} });
+    assert.equal(root.children.length, 0, 'keyboard activation must not create a ripple');
+    assert.equal(button.attributes['aria-pressed'], 'false');
+  });
+
+  test(`${renderer} touch ripples delay, survive quick taps, and cancel for scrolling or interrupted presses`, () => {
+    const f = fixture(renderer);
+    const { button } = f.row(0);
+    button.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 28 });
+    const root = button.children[2];
+    const event = { pointerId: 1, pointerType: 'touch', button: 0, clientX: 40, clientY: 14 };
+    button.handlers.pointerdown(event);
+    assert.equal(root.children.length, 0);
+    f.runTimeouts(80);
+    assert.equal(root.children.length, 1);
+    button.handlers.pointermove(event);
+    f.runTimeouts(550);
+    assert.equal(root.children.length, 0);
+
+    button.handlers.pointerdown(event);
+    button.handlers.pointerup(event);
+    assert.equal(root.children.length, 1, 'a quick tap still shows a fading ripple');
+    assert.ok(root.children[0].children[0].className.includes('strava-heatmap-ripple-leaving'));
+    f.runTimeouts(80);
+    assert.equal(root.children.length, 1, 'the cancelled delay must not start another ripple');
+    f.runTimeouts(550);
+
+    for (const interruption of ['pointermove', 'pointerleave', 'pointercancel', 'lostpointercapture', 'blur']) {
+      button.handlers.pointerdown(event);
+      button.handlers[interruption](event);
+      f.runTimeouts(80);
+      assert.equal(root.children.length, 0, `${interruption} must cancel the delayed ripple`);
+    }
+    button.handlers.pointerdown({ ...event, pointerType: 'mouse' });
+    button.handlers.blur();
+    f.runTimeouts(550);
+    assert.equal(root.children.length, 0);
+  });
+
   test(`${renderer} heading has one accessible gear that requests settings after repeated updates`, () => {
     const f = fixture(renderer);
     f.observe();
@@ -735,6 +831,9 @@ for (const renderer of ['leaflet', 'google']) {
       const title = button.children[1].children[0].children[0];
       assert.ok(button.className.split(' ').includes('strava-heatmap-toggle'));
       assert.ok(button.children[1].className.split(' ').includes('strava-heatmap-title-grid'));
+      assert.equal(button.children[2].tagName, 'SPAN');
+      assert.equal(button.children[2].className, 'strava-heatmap-touch-ripple');
+      assert.equal(button.children[2].attributes['aria-hidden'], 'true');
       const config = getLayerConfigs(
         parseLayerPresets(presets), true, '0', true,
       )[index];
