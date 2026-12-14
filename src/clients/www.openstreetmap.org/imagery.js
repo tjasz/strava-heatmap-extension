@@ -1,4 +1,4 @@
-import { getLayerConfigs } from '../common/layers.js';
+import { getLayerConfigs, getSwatch } from '../common/layers.js';
 import {
   restoreOverlays,
   bindOverlaysShortcuts,
@@ -31,7 +31,7 @@ export async function applyImagery(context, layerPresets, authenticated, version
   );
 
   // re-add configured strava heatmap layers
-  stravaConfigs.forEach((config) => {
+  stravaConfigs.forEach((config, index) => {
     const source = iD.rendererBackgroundSource({
       ...config,
       overlay: true,
@@ -42,6 +42,23 @@ export async function applyImagery(context, layerPresets, authenticated, version
     // iD's source constructor drops unknown fields; preserve Slide's native zoom limit.
     source.personal = config.personal;
     source.maxZoom = config.zoomExtent[1];
+    // show the color as a swatch, and mark the name for the overlay list to gray
+    // it out when hidden (index.css)
+    const label = source.label;
+    source.label = () => {
+      const append = label();
+      return Object.assign(
+        (selection) => {
+          selection
+            .classed('strava-heatmap-label', true)
+            .append('span')
+            .attr('class', 'strava-heatmap-swatch')
+            .style('background-image', getSwatch(layerPresets[index].color));
+          return append(selection);
+        },
+        append
+      );
+    };
     imagery.backgrounds.push(source);
   });
 

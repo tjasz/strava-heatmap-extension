@@ -193,9 +193,9 @@ To enable the Strava Heatmap in the iD editor:
 1. Open the iD editor: https://www.openstreetmap.org/edit?editor=id
 2. Press B or click Background settings, then scroll to Overlays.
 3. Select a Strava Heatmap overlay from the list.
-4. If you see the message "Click the Strava Heatmap extension icon to log into Strava…", click the red extension icon to authenticate.
-5. After logging in, use the extension icon's **Layers** tab to choose activity type and color and manage layer order or deletion. Define custom palettes with ordered color and opacity stops in **Gradients**.
-6. In the editor, press Shift + Q to toggle all overlays (including the heatmap), and Shift + W to toggle data visibility.
+4. If you see "Log in to Strava" on the map, click the gray extension icon to authenticate.
+5. After logging in, use the extension icon to configure heatmap layers: choose activity type and color, and manage layer order or deletion.
+6. In the editor, press Shift + Q to toggle all overlays (including the heatmap), Shift + H to toggle only the heatmap, and Shift + W to toggle data visibility.
 
 ### Strava Slide (iD)
 
@@ -239,8 +239,8 @@ To enable the Strava Heatmap in GPX.studio:
 1. Open GPX.studio: https://gpx.studio/app
 2. Hover over the layers menu icon, then scroll to Overlays.
 3. Choose a Strava Heatmap overlay from the list.
-4. If you see the message "Click the Strava Heatmap extension icon to log into Strava…", click the red extension icon to authenticate.
-5. Once logged in, use the green extension icon's **Layers** tab to configure, reorder, or delete heatmap layers by activity and color. Define custom palettes with ordered color and opacity stops in **Gradients**.
+4. If you see "Log in to Strava" on the map, click the gray extension icon to authenticate.
+5. Once logged in, use the extension icon to configure, reorder, or delete heatmap layers by activity and color.
 
 ### CalTopo
 
@@ -250,7 +250,8 @@ To enable the Strava Heatmap in CalTopo:
 
 1. Open a map at https://caltopo.com/.
 2. In the Map Layers panel to the right of the map, find **Strava Heatmap** immediately below **Route Discovery**. Each configured Strava heatmap has its own button. Toggle any combination of layers; each enabled layer expands to show its own opacity slider. Most recently enabled layers appear on top. Turning a layer off and on brings it to the top; adjusting opacity does not change the stacking order. The stacking order is saved with the layer settings.
-3. Use the extension icon to log into Strava and configure the available heatmap layers in **Layers**. Define custom palettes with ordered color and opacity stops in **Gradients**.
+3. If you see "Log in to Strava" on the map, click the gray extension icon to authenticate.
+4. Once logged in, use the extension icon to configure, reorder, or delete heatmap layers by activity and color.
 
 Press **V** to toggle the first configured heatmap layer, marked with a **V** shortcut badge. The shortcut does not activate while typing in an input or text editor.
 
@@ -299,7 +300,7 @@ Missing tiles or expired login shows an error beside **Snap To** without
 preventing straight drawing. Zoom in, click off the options to draw across a
 gap, or choose **OSM** for mapped-trail routing.
 
-### Save a CalTopo heatmap map sheet
+### Save a CalTopo heatmap map sheet (experimental)
 
 This experimental feature is hidden by default. Power users can enable it in
 the extension's developer-tools console with
@@ -364,14 +365,16 @@ To enable the Strava Heatmap in Geotab:
 
 1. Open https://tjasz.github.io/geotab/.
 2. Open the Leaflet layers control and select a configured Strava Heatmap overlay.
-3. Use the extension icon to log into Strava and configure the available heatmap layers in **Layers**. Define custom palettes with ordered color and opacity stops in **Gradients**.
+3. If you see "Log in to Strava" on the map, click the gray extension icon to authenticate.
+4. Once logged in, use the extension icon to configure, reorder, or delete heatmap layers by activity and color.
 
 ### BRouter
 
 1. Open https://brouter.de/brouter-web/.
 2. Open the Layers sidebar and select a configured Strava Heatmap overlay.
 3. Use BRouter's overlay transparency slider to adjust opacity.
-4. Use the extension icon to log into Strava and configure layers in **Layers**. Define custom palettes with ordered color and opacity stops in **Gradients**.
+4. If you see "Log in to Strava" on the map, click the gray extension icon to authenticate.
+5. Once logged in, use the extension icon to configure, reorder, or delete heatmap layers by activity and color.
 
 Click **Slide** directly below the straight-line button, or press **S** while
 drawing, to toggle Slide mode. Like straight-line mode, the Slide button is
@@ -414,7 +417,7 @@ The zoom levels above refer to Strava tile URLs (`{z}/{x}/{y}`); a client's
 displayed map zoom may differ if it uses a tile zoom offset. CalTopo uses
 256-pixel display tiles with no offset, so its map and tile zoom levels match.
 
-**Q: “Click the Strava Heatmap extension icon to log into Strava and enable the heatmap.” — What does this mean?**  
+**Q: “Log in to Strava: click the Strava Heatmap extension icon”, what does this mean?**  
 **A:** This message appears if you're not logged in to Strava AND haven’t visited the [Strava Global Heatmap](https://www.strava.com/heatmap). Just click the extension icon to sign in and authorize access.
 
 ### Feature and Bug Requests

@@ -2,10 +2,31 @@
 
 ## Versions
 
+### `0.16.1` (2026-12-04)
+
+- Settings: clicking the Color button again closes the color list instead of reopening it. By @tjasz (#56, #57)
+
+### `0.16.0` (2026-12-01)
+
+- [iD] Shift + H hides or shows only the Strava heatmap, Shift + Q still toggles all overlays (#32)
+- [iD] Fix the overlay list's visibility status and help text for iD's new layout
+- [iD] The overlay list shows each Strava layer's palette as a swatch, and layer names no longer have an emoji (also in gpx.studio)
+- [iD] Strava Slide dialog matches the extension's design and iD's light and dark themes
+- Layer editor: a new layer's color or activity is no longer picked automatically
+- Layer editor: Reset to Defaults is only saved with Apply changes
+- Layer editor: colors are shown as swatches of their palettes
+- Layer editor: shows whether you are logged in to Strava, with Sign out and Help, and the version
+- Layer editor: clearer, more compact design that follows dark mode and works with the keyboard and screen readers
+- Icon menu: Help, Log in to Strava when logged out, and Clear Strava Cookies renamed to Reset Heatmap Login
+- Clearer "Log in to Strava" message on the map when logged out
+- About page: dark mode, and a link to the forum discussion
+- Icon: rounded corners, and the trail across the flame is easier to see
+- Fix "Cannot create item with duplicate id" errors from the icon menu when Chrome starts after an update. Reported by @rene78 (#50)
+
 ### `0.15.4.1` (2026-11-29)
 
-- Add support for personal heatmap layers. By @jdthomas #3.
-- Show heatmaps in Caltopo's 3D mode. By @jdthomas #4.
+- [CalTopo] Add support for personal heatmap layers. By @jdthomas #3.
+- [CalTopo] Show heatmaps in Caltopo's 3D mode. By @jdthomas #4.
 
 ### `0.15.4.0` (2026-11-25)
 

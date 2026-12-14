@@ -1,22 +1,24 @@
+ import { PALETTES } from './palettes.js';
+
 // Available color schemes for the heatmap (see palettes.js), in the order of
 // Strava's color picker. Blue-Red is no longer offered there, so it comes last.
 const PALETTE_COLORS = {
-  orange: ['🟠', 'Orange'],
-  sunset: ['🌅', 'Sunset'],
-  blue: ['🔵', 'Blue'],
-  pink: ['🌸', 'Pink'],
-  purple: ['🟣', 'Purple'],
-  highcontrast: ['⚪', 'Contrast'],
-  bluered: ['🔴', 'Blue-Red'],
-  rainbow: ['🌈', 'Rainbow'],
+  orange: 'Orange',
+  sunset: 'Sunset',
+  blue: 'Blue',
+  pink: 'Pink',
+  purple: 'Purple',
+  highcontrast: 'Contrast',
+  bluered: 'Blue-Red',
+  rainbow: 'Rainbow',
 };
 
 const COLORS = {
   ...PALETTE_COLORS,
   ...Object.fromEntries(Object.entries(PALETTE_COLORS)
     .filter(([id]) => id !== 'rainbow')
-    .map(([id, [emoji, name]]) => [`${id}_dark`, [emoji, `${name} (Dark)`]])),
-  grayscale: ['⚫', 'Custom Gradient'],
+    .map(([id, name]) => [`${id}_dark`, `${name} (Dark)`])),
+  grayscale: 'Custom Gradient',
 };
 
 // Closest pre-colored legacy tile flavor, retained for legacy tile consumers.
@@ -31,8 +33,6 @@ const LEGACY_COLORS = {
   rainbow: 'bluered',
   grayscale: 'grayscale',
 };
-
-const COLOR_PARAM = 'heatmap-color';
 
 export const DEFAULT_GRADIENT_START = '#000000';
 export const DEFAULT_GRADIENT_END = '#ffffff';
@@ -157,19 +157,21 @@ const PERSONAL_ACTIVITY_FILTERS = {
   winter: ACTIVITY_GROUPS['Winter Sports'].slice(1).join(','),
 };
 
-export const COLOR_OPTIONS = Object.keys(COLORS).map((key) => [
-  key,
-  formatLayerColor(key),
-]);
+export const COLOR_OPTIONS = Object.entries(COLORS);
 
 export const ACTIVITY_OPTIONS = Object.entries(ACTIVITY_GROUPS).map(([group, values]) => [
   group,
   values.map((value) => [value, ACTIVITIES[value]]),
 ]);
 
-function formatLayerColor(value) {
-  const [emoji, label] = COLORS[value] || ['❓', value];
-  return `${emoji} ${label}`;
+// Heat intensities a swatch shows, from faint to hot (0 is transparent)
+const SWATCH_STOPS = [8, 20, 40, 70, 110, 160, 210, 255];
+
+// The palette of a color as a CSS background image
+export function getSwatch(color) {
+  if (!PALETTES[color]) return 'none';
+  const stops = SWATCH_STOPS.map((i) => `#${PALETTES[color].slice(i * 8, i * 8 + 6)}`);
+  return `linear-gradient(to right, ${stops.join(', ')})`;
 }
 
 // Strava serves personal tiles up to zoom 14. Not every sport filter has tiles.
@@ -206,15 +208,10 @@ function getLayerConfig(
   short,
   legacy,
   period,
-  gradientEmoji,
   athleteId,
   personalFilters
 ) {
   const activityName = ACTIVITIES[activity];
-  const colorEmoji = gradientEmoji ?? (COLORS[color] || ['❓'])[0];
-  const label = `${short ? activityName : `Strava Heatmap ${activityName}`}${
-    PERIOD_SUFFIX[period] ?? ''
-  }`;
 
   const template = getTileTemplate(
     activity,
@@ -230,15 +227,14 @@ function getLayerConfig(
   
   return {
     id: `strava-heatmap-${activity}${period === 'global' || !period ? '' : `-${period}`}`,
-    emoji: colorEmoji,
-    label,
-    name: `${new Array(position).join('󠀠')}${colorEmoji} ${
-      label
-    }`,
+    // invisible characters, for iD's sorting by name: in order, after the others
+    name: `${'󠀠'.repeat(position)}${
+      short ? activityName : `Strava Heatmap ${activityName}`
+    }${PERIOD_SUFFIX[period] ?? ''}`,
     description:
       period === 'personal'
-        ? `Shows ${activityName.toLowerCase()} from your own Strava activities (Strava Premium subscribers only) in ${colorEmoji} color.`
-        : `Shows ${activityName.toLowerCase()} aggregated, public Strava activities over the last ${period === 'weekly' ? 'week (Strava Premium subscribers only)' : 'year'} in ${colorEmoji} color.`,
+        ? `Shows ${activityName.toLowerCase()} from your own Strava activities (Strava Premium subscribers only) in ${COLORS[color] ?? color} color.`
+        : `Shows ${activityName.toLowerCase()} aggregated, public Strava activities over the last ${period === 'weekly' ? 'week (Strava Premium subscribers only)' : 'year'} in ${COLORS[color] ?? color} color.`,
     template:
       color === 'grayscale'
         ? `${template}#strava-gradient=${gradientStops
@@ -264,7 +260,7 @@ function getTileTemplate(
   personalFilters = {}
 ) {
   if (!authenticated) {
-    return `https://raw.githubusercontent.com/tjasz/strava-heatmap-extension/refs/tags/v${version}/assets/heatmap-fallback-grayscale.png?v=1&${COLOR_PARAM}=${color}&z={z}&x={x}&y={y}`;
+    return `https://raw.githubusercontent.com/tjasz/strava-heatmap-extension/refs/tags/v${version}/assets/heatmap-fallback-grayscale.png?v=1&z={z}&x={x}&y={y}`;
   }
   if (period === 'personal') {
     const filterType = PERSONAL_ACTIVITY_FILTERS[activity] ?? activity;
@@ -274,16 +270,16 @@ function getTileTemplate(
       if (!validPersonalDateRange(personalFilters)) throw new Error('Invalid personal heatmap date range.');
       filters.push(`filter_start=${personalFilters.filter_start}`, `filter_end=${personalFilters.filter_end}`);
     }
-    return `https://personal-heatmaps-external.strava.com/tiles/${athleteId}/grayscale/{z}/{x}/{y}@2x.png?missing=empty&${COLOR_PARAM}=${color}&filter_type=${filterType}&${filters.join('&')}&t=${timestamp}`;
+    return `https://personal-heatmaps-external.strava.com/tiles/${athleteId}/grayscale/{z}/{x}/{y}@2x.png?missing=empty&$filter_type=${filterType}&${filters.join('&')}&t=${timestamp}`;
   }
   if (period === 'weekly') {
     const colormap = legacy ? LEGACY_COLORS[color.replace(/_dark$/, '')] : 'grayscale';
-    return `https://content-a.strava.com/weeklyheat/{z}/{x}/{y}?sport_types=${activity}&format=png&colormap=${colormap}&missing=empty&${COLOR_PARAM}=${color}&t=${timestamp}`;
+    return `https://content-a.strava.com/weeklyheat/{z}/{x}/{y}?sport_types=${activity}&format=png&colormap=${colormap}&missing=empty&t=${timestamp}`;
   }
   if (legacy) {
     return `https://content-a.strava.com/identified/globalheat/${activity}/${LEGACY_COLORS[color.replace(/_dark$/, '')]}/{z}/{x}/{y}.png?v=19&t=${timestamp}`;
   }
-  return `https://content-a.strava.com/identified/globalheat/${activity}/grayscale/{z}/{x}/{y}.png?v=20&missing=empty&${COLOR_PARAM}=${color}&t=${timestamp}`;
+  return `https://content-a.strava.com/identified/globalheat/${activity}/grayscale/{z}/{x}/{y}.png?v=20&missing=empty&t=${timestamp}`;
 }
 
 // Generates layer options with optional callback for extension
