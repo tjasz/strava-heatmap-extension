@@ -90,16 +90,18 @@ function setup(t, pixels, recolorPalettes = true, fetchTile) {
   };
 }
 
+let tileSequence = 0;
 const tile = (color, period = 'global', authenticated = true) => getLayerConfigs(
-  [{ activity: 'ride', color, period }], authenticated, 'test', true
-)[0].template.replace('{z}', '12').replace('{x}', '1').replace('{y}', '2');
+  [{ activity: 'ride', color, period }], authenticated, 'test', true, false, '12345'
+)[0].template.replace('{z}', '12').replace('{x}', '1').replace('{y}', '2') +
+  `&test-tile=${++tileSequence}`;
 const bytes = async (blob) => [...new Uint8Array(await blob.arrayBuffer())];
 
-test('fetch recoloring matches every RGBA entry of every preset for both periods', async (t) => {
+test('fetch recoloring matches every RGBA entry of every preset for all periods', async (t) => {
   const pixels = Array.from({ length: 256 }, (_, red) => [red, 17, 43, 128]).flat();
   const state = setup(t, pixels);
   for (const [color, ramp] of Object.entries(PALETTES)) {
-    for (const period of ['global', 'weekly']) {
+    for (const period of ['global', 'weekly', 'personal']) {
       const url = tile(color, period);
       const response = await window.fetch(new Request(url));
       assert.deepEqual(
@@ -113,7 +115,7 @@ test('fetch recoloring matches every RGBA entry of every preset for both periods
       assert.equal(state.requests.at(-1)[0].url, url);
     }
   }
-  assert.equal(state.closed(), Object.keys(PALETTES).length * 2);
+  assert.equal(state.closed(), Object.keys(PALETTES).length * 3);
 });
 
 test('custom gradients retain interpolation and source alpha with either installation mode', async (t) => {
@@ -262,7 +264,7 @@ test('recolor-fetch marker opts palette tiles into fetch recoloring on image-onl
 });
 
 test('image src and attribute mutations recolor presets and restore visibility', async (t) => {
-  const state = setup(t, [128, 17, 43, 128]);
+  const state = setup(t, [128, 17, 43, 128], 'images');
   for (const mutation of [false, true]) {
     const image = new state.Image();
     const url = tile('pink', mutation ? 'weekly' : 'global');

@@ -34,6 +34,8 @@ const LEGACY_COLORS = {
   grayscale: 'grayscale',
 };
 
+const COLOR_PARAM = 'heatmap-color';
+
 export const DEFAULT_GRADIENT_START = '#000000';
 export const DEFAULT_GRADIENT_END = '#ffffff';
 export const DEFAULT_GRADIENT_OPACITY = 1;
@@ -270,16 +272,16 @@ function getTileTemplate(
       if (!validPersonalDateRange(personalFilters)) throw new Error('Invalid personal heatmap date range.');
       filters.push(`filter_start=${personalFilters.filter_start}`, `filter_end=${personalFilters.filter_end}`);
     }
-    return `https://personal-heatmaps-external.strava.com/tiles/${athleteId}/grayscale/{z}/{x}/{y}@2x.png?missing=empty&$filter_type=${filterType}&${filters.join('&')}&t=${timestamp}`;
+    return `https://personal-heatmaps-external.strava.com/tiles/${athleteId}/grayscale/{z}/{x}/{y}@2x.png?missing=empty&${COLOR_PARAM}=${color}&filter_type=${filterType}&${filters.join('&')}&t=${timestamp}`;
   }
   if (period === 'weekly') {
     const colormap = legacy ? LEGACY_COLORS[color.replace(/_dark$/, '')] : 'grayscale';
-    return `https://content-a.strava.com/weeklyheat/{z}/{x}/{y}?sport_types=${activity}&format=png&colormap=${colormap}&missing=empty&t=${timestamp}`;
+    return `https://content-a.strava.com/weeklyheat/{z}/{x}/{y}?sport_types=${activity}&format=png&colormap=${colormap}&missing=empty&${COLOR_PARAM}=${color}&t=${timestamp}`;
   }
   if (legacy) {
     return `https://content-a.strava.com/identified/globalheat/${activity}/${LEGACY_COLORS[color.replace(/_dark$/, '')]}/{z}/{x}/{y}.png?v=19&t=${timestamp}`;
   }
-  return `https://content-a.strava.com/identified/globalheat/${activity}/grayscale/{z}/{x}/{y}.png?v=20&missing=empty&t=${timestamp}`;
+  return `https://content-a.strava.com/identified/globalheat/${activity}/grayscale/{z}/{x}/{y}.png?v=20&missing=empty&${COLOR_PARAM}=${color}&t=${timestamp}`;
 }
 
 // Generates layer options with optional callback for extension
