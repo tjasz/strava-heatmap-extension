@@ -33,6 +33,7 @@ test('CalTopo preserves native selection check styling', async () => {
 test('CalTopo keeps swatches and names on one row without native generated layout classes', async () => {
   const css = await readFile(new URL('../src/clients/caltopo.com/index.css', import.meta.url), 'utf8');
   const toggle = css.match(/\.strava-heatmap-toggle\s*\{[^}]*\}/)[0];
+  assert.match(toggle, /background-color:\s*rgba\(200, 200, 200, 0\.1\)/);
   assert.match(toggle, /display:\s*flex/);
   assert.match(toggle, /flex-direction:\s*row/);
   assert.match(toggle, /flex-wrap:\s*nowrap/);

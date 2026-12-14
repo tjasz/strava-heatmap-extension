@@ -2,6 +2,10 @@
 
 ## Versions
 
+### `0.16.1.1` (2026-12-14)
+
+- [CalTopo] Layer selector styles are more consistent with those of native layers.
+
 ### `0.16.1` (2026-12-04)
 
 - Settings: clicking the Color button again closes the color list instead of reopening it. By @tjasz (#56, #57)
