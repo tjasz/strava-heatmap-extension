@@ -8,6 +8,8 @@
   --surface: #f3f5f8;
   --divider: #e2e8f0;
   --accent: #fc4c02;
+  --validation-border: #e03131;
+  --error-text: #b00020;
 }
 
 /* iD's dark colors */
@@ -20,6 +22,8 @@
     --border-hover: #6c757d;
     --surface: #2b3035;
     --divider: #343a40;
+    --validation-border: #ff6b6b;
+    --error-text: #ff8787;
   }
 }
 
@@ -240,7 +244,7 @@ main {
 
   .activity.invalid,
   .color-button.invalid {
-    border-color: #e03131;
+    border-color: var(--validation-border);
   }
 
   .palette-picker {
@@ -251,7 +255,7 @@ main {
 
   .palette-dialog {
     padding: 0.5rem;
-    border: 1px solid #999;
+    border: 1px solid var(--border);
     border-radius: 8px;
     max-height: calc(100vh - 2rem);
     overflow: auto;
@@ -312,7 +316,7 @@ main {
   }
 
   .palette-option[aria-pressed='true'] {
-    outline-color: #fc4c02;
+    outline-color: var(--accent);
   }
 
   .palette-option .gradient-preview {
@@ -321,7 +325,7 @@ main {
   }
 
   select.invalid {
-    border: 1px solid red;
+    border: 1px solid var(--validation-border);
   }
 
   .layer-remove {
@@ -396,7 +400,7 @@ main {
 }
 
 .personal-date-error {
-  color: #b00020;
+  color: var(--error-text);
 }
 
 .layer-remove,
@@ -425,7 +429,7 @@ main {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  background: #f0f0f0;
+  background: var(--surface);
   padding: 0.75rem;
   border-radius: 8px;
   margin-bottom: 0.5rem;
@@ -445,7 +449,7 @@ main {
     align-items: center;
     gap: 0.4em;
     font-size: 0.85em;
-    color: #555;
+    color: var(--muted);
   }
 
   .gradient-drag-handle {
@@ -457,7 +461,7 @@ main {
     width: 3rem;
     height: 1.75rem;
     padding: 0;
-    border: 1px solid #aaa;
+    border: 1px solid var(--border);
     border-radius: 4px;
     cursor: pointer;
   }
@@ -501,14 +505,14 @@ main {
     width: 1.5rem;
     height: 1.5rem;
     transform: translateX(-50%);
-    background: #fff;
-    border: 1px solid #aaa;
-    color: #555;
+    background: var(--background);
+    border: 1px solid var(--border);
+    color: var(--text);
     font-weight: bold;
   }
 
   .gradient-stop-add:hover {
-    background: #e5e5e5;
+    background: var(--divider);
   }
 }
 
@@ -573,7 +577,7 @@ main {
 
 .tabs {
   display: flex;
-  border-bottom: 1px solid #ccc;
+  border-bottom: 1px solid var(--divider);
 }
 
 .tabs button {
@@ -586,7 +590,7 @@ main {
 }
 
 .tabs button[aria-selected='true'] {
-  border-bottom-color: #fc4c02;
+  border-bottom-color: var(--accent);
   font-weight: bold;
 }
 
@@ -595,7 +599,7 @@ main {
 }
 
 #settings-error {
-  color: #b00020;
+  color: var(--error-text);
 }
 
 .swatch {
@@ -647,11 +651,7 @@ main {
   align-items: center;
   justify-content: center;
   gap: 0.5em;
-  background: white;
-  color: #333;
-  border: 1px solid #ccc;
   padding: 0.5em;
-  border-radius: 6px;
   width: 100%;
   height: 34px;
   background: none;
