@@ -65,7 +65,7 @@ function createZip(zipFileName, manifest) {
     const aboutFile = 'src/about/index.html';
     const aboutHtml = fs.readFileSync(path.join(process.cwd(), aboutFile), 'utf-8')
       .replace(/<a\b([^>]*)>[\s\S]*?<\/a>/g, (link, attributes) => {
-        const id = attributes.match(/(?:^|\s)id=["'](try-[^"']+)["']/);
+        const id = attributes.match(/(?:^|\s)id=["'](try-[^"']+|discuss)["']/);
         return id && id[1] !== 'try-caltopo' ? '' : link;
       })
       .replace('href="#readme"', 'href="#readme" data-guide="doc/userguides/caltopo.md"');

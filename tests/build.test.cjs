@@ -143,6 +143,7 @@ test('builds both packages and replaces unpacked output without shell tools', as
     const zip = new AdmZip(path.join(dist, `0.14.0-${browser}.zip`));
     assertAboutHelpLink(zip, manifest.version, 'README.md');
     await assertSettingsHelpLink(zip, manifest.version, 'README.md');
+    assert.match(zip.readAsText('src/about/index.html'), /<a id="discuss"/);
     const expectedManifest = browser === 'chrome' ? chromeManifest : {
       ...chromeManifest,
       background: firefox.background,
@@ -191,9 +192,10 @@ test('CalTopo-only packages retain their dependencies without other client integ
   const original = fs.readFileSync(path.join(root, 'manifest.json'), 'utf8');
   const aboutFile = path.join(root, 'src', 'about', 'index.html');
   const originalAbout = fs.readFileSync(aboutFile, 'utf8');
-  const excludedLinks = [...originalAbout.matchAll(/<a\s+id="(try-[^"]+)"[\s\S]*?<\/a>/g)]
+  const excludedLinks = [...originalAbout.matchAll(/<a\s+id="(try-[^"]+|discuss)"[\s\S]*?<\/a>/g)]
     .filter(([, id]) => id !== 'try-caltopo');
   assert.ok(excludedLinks.length > 0);
+  assert.ok(excludedLinks.some(([, id]) => id === 'discuss'));
   const expectedAbout = excludedLinks.reduce((html, [link]) => html.replace(link, ''), originalAbout)
     .replace('href="#readme"', 'href="#readme" data-guide="doc/userguides/caltopo.md"');
   const manifest = JSON.parse(original);
