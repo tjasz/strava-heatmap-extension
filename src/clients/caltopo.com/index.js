@@ -383,7 +383,6 @@ function updateControls() {
   for (const [id, controls] of controlsById) {
     const { enabled, opacity } = layerStates.get(id);
     const { stack, toggleButton, controlsCollapse, opacityInput, opacityValue } = controls;
-    controls.swatch.style.backgroundImage = enabled ? 'none' : controls.swatchBackground;
     controls.selectedIcon.style.display = enabled ? '' : 'none';
     stack.classList.toggle('strava-heatmap-layer-active', enabled);
     toggleButton.setAttribute('aria-pressed', String(enabled));
@@ -606,7 +605,7 @@ function createLayerControls(config) {
   ribbon.appendChild(stack);
   return {
     ribbon, stack, toggleButton, controlsCollapse, opacityInput, opacityValue,
-    swatch, swatchBackground: config.swatch, selectedIcon,
+    swatch, selectedIcon,
   };
 }
 
