@@ -96,8 +96,16 @@ function createColorPicker(selected, changeCallback) {
   trigger.type = 'button';
   trigger.className = 'color-button';
   trigger.classList.toggle('invalid', selected === undefined);
-  trigger.textContent = options.find(([id]) => id === selected)?.[1] ?? '✨ Pick a Color';
+  const selectedLabel = options.find(([id]) => id === selected)?.[1];
+  trigger.textContent = selectedLabel ?? '✨ Pick a Color';
   trigger.setAttribute('aria-label', `Color: ${trigger.textContent}`);
+  if (selectedLabel !== undefined) {
+    const gradient = gradients.find(({ id }) => id === selected) ??
+      { id: selected, name: selectedLabel };
+    const swatch = createGradientPreview(gradient);
+    swatch.classList.add('swatch');
+    trigger.prepend(swatch);
+  }
   trigger.setAttribute('aria-haspopup', 'dialog');
   trigger.setAttribute('aria-expanded', 'false');
   trigger.addEventListener('click', () => {

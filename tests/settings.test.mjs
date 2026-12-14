@@ -27,6 +27,7 @@ function element(tagName) {
     tagName, children: [], className: '', dataset: {}, disabled: false,
     appendChild(child) { child.parentElement = this; this.children.push(child); },
     append(...children) { children.forEach((child) => this.appendChild(child)); },
+    prepend(child) { child.parentElement = this; this.children.unshift(child); },
     remove() {
       this.parentElement.children = this.parentElement.children.filter((child) => child !== this);
     },
@@ -170,6 +171,10 @@ test('palette popup shows exact light/dark previews and supports selection and d
   assert.equal(select.hidden, true);
   assert.equal(trigger.textContent, 'Blue (Dark)');
   assert.equal(trigger['aria-haspopup'], 'dialog');
+  const swatch = trigger.querySelector('.swatch');
+  assert.equal(swatch.tagName, 'canvas');
+  assert.equal(Buffer.from(swatch.image.data.slice(0, 1024)).toString('hex'),
+    PALETTES.blue_dark);
   trigger.onclick();
   const dialog = picker.querySelector('dialog');
   assert.equal(dialog.open, true);
@@ -221,8 +226,15 @@ test('palette popup shows exact light/dark previews and supports selection and d
   assert.equal(select.value, 'custom-test');
   assert.equal(changes, 2, 'custom gradients remain selectable');
 
+  const custom = context.createColorPicker(select.value, () => {}).querySelector('.color-button');
+  assert.equal(custom.textContent, 'T Trail');
+  const customSwatch = custom.querySelector('.swatch');
+  assert.deepEqual([...customSwatch.image.data.slice(0, 4)], [18, 52, 86, 51]);
+  assert.deepEqual([...customSwatch.image.data.slice(1020, 1024)], [171, 205, 239, 255]);
+
   const empty = context.createColorPicker(undefined, () => {});
   assert.ok(empty.querySelector('.color-button').className.includes('invalid'));
+  assert.equal(empty.querySelector('.swatch'), undefined);
   assert.equal(empty.querySelector('.layer-color').value, '');
 });
 
