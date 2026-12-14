@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import {
   ACTIVITY_OPTIONS, COLOR_OPTIONS, normalizeGradientStops,
   PERSONAL_FILTER_DEFAULTS, validPersonalDateRange,
@@ -11,6 +13,14 @@ import {
   getGradientOrder,
 } from '../src/background/layers.js';
 import { PALETTES } from '../src/clients/common/palettes.js';
+
+const runtime = { getManifest: () => ({ version: '0.16.1.1' }) };
+
+test('settings module parses with its real import declarations', () => {
+  execFileSync(process.execPath, [
+    '--check', fileURLToPath(new URL('../src/popups/settings.js', import.meta.url)),
+  ]);
+});
 
 function element(tagName) {
   const node = {
@@ -84,6 +94,7 @@ test('personal controls edit flags and dates and restore their values on rerende
       querySelectorAll: () => list.children,
     },
     getExtensionName: () => 'Strava Heatmap',
+    browser: { runtime },
     ACTIVITY_OPTIONS, COLOR_OPTIONS, PALETTES, getGradientOrder, normalizeGradientStops,
     PERSONAL_FILTER_DEFAULTS, validPersonalDateRange,
   });
@@ -144,6 +155,7 @@ test('palette popup shows exact light/dark previews and supports selection and d
       addEventListener() {},
     },
     getExtensionName: () => 'Strava Heatmap',
+    browser: { runtime },
     COLOR_OPTIONS, PALETTES, getGradientOrder, normalizeGradientStops,
   });
   vm.runInContext(source, context);
@@ -156,7 +168,7 @@ test('palette popup shows exact light/dark previews and supports selection and d
   const select = picker.querySelector('.layer-color');
   const trigger = picker.querySelector('.palette-trigger');
   assert.equal(select.hidden, true);
-  assert.equal(trigger.textContent, '🔵 Blue (Dark)');
+  assert.equal(trigger.textContent, 'Blue (Dark)');
   assert.equal(trigger['aria-haspopup'], 'dialog');
   trigger.onclick();
   const dialog = picker.querySelector('dialog');
@@ -224,6 +236,7 @@ test('activity selects restore the first occurrence and preserve duplicate choic
       addEventListener() {},
     },
     getExtensionName: () => 'Strava Heatmap',
+    browser: { runtime },
     ACTIVITY_OPTIONS,
   });
   vm.runInContext(source, context);
@@ -267,8 +280,9 @@ test('custom gradient tabs are hidden by default and require an explicit opt-in'
         addEventListener(name, callback) { onReady = callback; },
         querySelectorAll: () => [],
       },
-      browser: { storage: { local: {
+      browser: { runtime, storage: { local: {
         async get(key) {
+          if (key === 'credentials') return {};
           assert.equal(key, 'customgradients');
           return stored === undefined ? {} : { customgradients: stored };
         },
@@ -303,6 +317,7 @@ test('settings preserve weekly types through editing, adding, sorting, applying 
     'reset-gradients',
     'layers-tab', 'gradients-tab', 'layers-panel', 'gradients-panel', 'settings-error',
     'settings-tabs',
+    'version', 'login-status', 'sign-out', 'help',
   ].map((id) => [id, element(id === 'layer-list' ? 'ul' : 'button')]));
   const list = ids['layer-list'];
   let onReady;
@@ -334,10 +349,6 @@ test('settings preserve weekly types through editing, adding, sorting, applying 
       }
       assert.equal(selector, '#layer-list .layer');
       return list.children;
-    },
-    querySelector: (selector) => {
-      assert.equal(selector, '#layer-list .layer button');
-      return list.children[0].querySelector('button');
     },
   };
   const source = (await readFile(new URL('../src/popups/settings.js', import.meta.url), 'utf8'))
@@ -377,8 +388,8 @@ test('settings preserve weekly types through editing, adding, sorting, applying 
     getGradientOrder,
     crypto: { randomUUID: () => `custom-${++nextGradient}` },
     console: { error() {} },
-    browser: { storage: { local: {
-      get: async () => ({ customgradients: true }),
+    browser: { runtime, storage: { local: {
+      get: async () => ({ customgradients: true, credentials: 'test-credentials' }),
     } } },
     getExtensionName: () => 'Strava Heatmap',
     getGradientSettings: async () => structuredClone({ layers: presets, gradients, gradientOrder }),
@@ -388,7 +399,7 @@ test('settings preserve weekly types through editing, adding, sorting, applying 
       gradients = structuredClone(palettes);
       gradientOrder = structuredClone(order);
     },
-    resetLayerPresets: async () => { presets = [{ activity: 'all', color: 'orange' }]; },
+    DEFAULT_LAYER_PRESETS: [{ activity: 'all', color: 'orange' }],
   });
   function assertWarnsOnUnload(expected) {
     const event = { preventDefault() { this.prevented = true; } };
@@ -397,6 +408,12 @@ test('settings preserve weekly types through editing, adding, sorting, applying 
     assert.equal(event.returnValue, expected ? '' : undefined);
   }
   await onReady();
+  assert.equal(ids['settings-title'].textContent, 'Strava Heatmap');
+  assert.equal(ids.version.textContent, 'v0.16.1.1');
+  assert.equal(ids['login-status'].textContent, 'Logged in to Strava');
+  assert.ok(ids['login-status'].className.includes('logged-in'));
+  assert.equal(ids['sign-out'].hidden, false);
+  assert.equal(ids['add-layer'].disabled, false);
   assertWarnsOnUnload(false);
   ids['close-settings'].onclick();
   assert.equal(closed, true, 'unchanged settings close without confirmation');
@@ -461,7 +478,9 @@ test('settings preserve weekly types through editing, adding, sorting, applying 
   await ids['reset-settings'].onclick();
   assert.equal(list.children.length, 1);
   assert.equal(select(0, 'period').value, 'global');
-  assert.equal(ids['apply-settings'].disabled, true);
+  assert.equal(ids['apply-settings'].disabled, false, 'reset stays unsaved until Apply');
+  assert.equal(presets.length, 3, 'reset must not overwrite saved layers');
+  await ids['apply-settings'].onclick();
 
   assert.ok(!select(0, 'color').options.some((option) => option.value === 'grayscale'));
   await ids['gradients-tab'].onclick();
@@ -478,7 +497,7 @@ test('settings preserve weekly types through editing, adding, sorting, applying 
     const item = gradientList.children[index];
     assert.equal(item.querySelector('.gradient-edit'), undefined);
     assert.equal(item.querySelector('.gradient-remove'), undefined);
-    assert.ok(item.querySelector('.gradient-label').textContent.length > 0);
+    assert.equal(item.querySelector('.gradient-label').textContent, builtinColors[index][1]);
     const preview = item.querySelector('canvas');
     assert.equal(preview.width, 256);
     assert.equal(preview.height, 10);
@@ -610,7 +629,8 @@ test('settings preserve weekly types through editing, adding, sorting, applying 
   await ids['reset-settings'].onclick();
   assert.equal(gradients.length, 1, 'resetting layers preserves custom palettes');
   assert.equal(select(0, 'color').value, 'orange');
-  assert.equal(ids['apply-settings'].disabled, true);
+  assert.equal(ids['apply-settings'].disabled, false);
+  await ids['apply-settings'].onclick();
 
   await ids['add-gradient'].onclick();
   assertWarnsOnUnload(true);

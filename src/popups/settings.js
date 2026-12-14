@@ -1,6 +1,5 @@
 import Sortable from '../../lib/sortablejs@1.15.0.esm.min.js';
 
-import { createColorPicker } from './color-picker.js';
 import { openLogout } from '../background/tabs.js';
 import { getDocUrl, getExtensionName } from '../extension.js';
 
@@ -9,9 +8,6 @@ import {
   getGradientSettings,
   getGradientOrder,
   setGradientSettings,
-  resetLayerPresets,
-  getLayerPresets,
-  setLayerPresets,
   DEFAULT_LAYER_PRESETS,
   validateLayerPresets,
   validateCustomGradients,
@@ -25,7 +21,6 @@ import {
   normalizeGradientStops,
 } from '../clients/common/layers.js';
 import { PALETTES } from '../clients/common/palettes.js';
-import { ACTIVITY_OPTIONS } from '../clients/common/layers.js';
 
 const MAX_LAYERS = 8;
 const GRADIENT_FIELD_LIMITS = { name: 20, emoji: 2 };
@@ -64,7 +59,6 @@ function createActivitySelect(selected) {
       const option = document.createElement('option');
       option.value = value;
       option.textContent = label;
-      if (disabled.includes(value)) option.disabled = true;
       if (value === selected) option.selected = true;
       optgroup.appendChild(option);
     });
@@ -482,12 +476,6 @@ async function renderLayers(layers) {
       .focus();
   }
 
-  const layerPresets = await getLayerPresets();
-  const hasValidChanges =
-    validateLayerPresets(layers) &&
-    formatLayerPresets(layers) !== formatLayerPresets(layerPresets);
-
-  document.querySelector('#layer-list .layer-remove').disabled = layers.length === 1;
   document.getElementById('add-layer').disabled = layers.length >= MAX_LAYERS;
   updateApplyButton();
 }
@@ -495,7 +483,7 @@ async function renderLayers(layers) {
 function getCurrentLayers() {
   const items = [...document.querySelectorAll('#layer-list .layer')];
   return items.map((item) => {
-    const selected = item.querySelector('.color-picker').dataset.value || undefined;
+    const selected = item.querySelector('.layer-color').value || undefined;
     const gradient = gradients.find(({ id }) => id === selected);
     const color = gradient ? 'grayscale' : selected;
     const layer = {
@@ -609,7 +597,7 @@ function renderGradients() {
   const list = document.getElementById('gradient-list');
   list.innerHTML = '';
   const builtins = COLOR_OPTIONS.filter(([id]) => id in PALETTES).map(([id, label]) => ({
-    id, name: label.slice(label.indexOf(' ') + 1), emoji: label.slice(0, label.indexOf(' ')),
+    id, name: label, emoji: '',
   }));
   gradientOrder = getGradientOrder(gradients, gradientOrder);
   const byId = new Map([...builtins, ...gradients].map((gradient) => [gradient.id, gradient]));
@@ -673,7 +661,7 @@ function renderGradients() {
       item.classList.add('gradient-summary');
       const label = document.createElement('div');
       label.className = 'gradient-label';
-      label.textContent = `${gradient.emoji} ${gradient.name}`;
+      label.textContent = `${gradient.emoji} ${gradient.name}`.trim();
       item.append(label, createGradientPreview(gradient));
       if (!(gradient.id in PALETTES)) {
         const edit = document.createElement('button');
@@ -740,8 +728,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   gradients = settings.gradients;
   gradientOrder = settings.gradientOrder;
   savedSettings = settingsSignature(layerPresets, gradients);
-  await renderLayers(layerPresets);
-  renderGradients();
+  try {
+    await renderLayers(layerPresets);
+    renderGradients();
+  } catch (error) {
+    showError(error);
+    return;
+  }
   document.getElementById('add-gradient').disabled = false;
 
   const tabs = ['layers', 'gradients'];
@@ -841,10 +834,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('reset-settings').addEventListener('click', async () => {
     try {
-      await resetLayerPresets(true);
-      const settings = await getGradientSettings();
-      savedSettings = settingsSignature(settings.layers, settings.gradients, settings.gradientOrder);
-      await renderLayers(settings.layers);
+      await renderLayers(DEFAULT_LAYER_PRESETS);
     } catch (error) {
       showError(error);
     }

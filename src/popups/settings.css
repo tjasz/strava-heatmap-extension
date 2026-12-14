@@ -139,11 +139,17 @@ main {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  gap: 12px;
   margin-bottom: 8px;
 
   h2 {
     font-size: 14px;
   }
+}
+
+.section-description {
+  margin: 0 0 12px;
+  color: var(--muted);
 }
 
 #layer-list,
@@ -681,7 +687,7 @@ main {
 #reset-gradients {
   background: none;
   border: none;
-  color: #666;
+  color: var(--muted);
   cursor: pointer;
   font-size: 0.85em;
   text-decoration: underline;
@@ -692,7 +698,7 @@ main {
 
 #reset-settings:hover,
 #reset-gradients:hover:enabled {
-  color: #000;
+  color: var(--text);
 }
 
 #reset-gradients:disabled {
