@@ -50,7 +50,9 @@ test('CalTopo matches native selected swatch and SVG styles without generated cl
   const swatch = css.match(/\.strava-heatmap-swatch\s*\{[^}]*\}/)[0];
   assert.match(swatch, /position:\s*relative/);
   assert.match(swatch, /border-radius:\s*14px/);
-  assert.match(swatch, /border:\s*1px solid rgba\(128, 128, 128, 0\.5\)/);
+  assert.doesNotMatch(swatch, /\bborder(?:-width)?\s*:/);
+  assert.match(swatch, /width:\s*28px/);
+  assert.match(swatch, /height:\s*28px/);
   const selected = css.match(/\.strava-heatmap-selected-icon\s*\{[^}]*\}/)[0];
   assert.match(selected, /position:\s*absolute/);
   assert.match(selected, /top:\s*0;/);
