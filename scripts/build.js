@@ -70,6 +70,10 @@ function createZip(zipFileName, manifest) {
       })
       .replace('href="#readme"', 'href="#readme" data-guide="doc/userguides/caltopo.md"');
     zip.updateFile(aboutFile, Buffer.from(aboutHtml));
+    const settingsFile = 'src/popups/settings.html';
+    const settingsHtml = fs.readFileSync(path.join(process.cwd(), settingsFile), 'utf-8')
+      .replace('data-guide="README.md"', 'data-guide="doc/userguides/caltopo.md"');
+    zip.updateFile(settingsFile, Buffer.from(settingsHtml));
     for (const file of files) {
       zip.addLocalFile(path.join(process.cwd(), file), path.posix.dirname(file));
     }

@@ -35,10 +35,10 @@ function assertAboutHelpLink(zip, version, guide) {
   const helpLink = { dataset: dataGuide ? { guide: dataGuide[1] } : {} };
   const changelogLink = {};
   const source = zip.readAsText('src/about/index.js')
-    .replace("import { getExtensionName } from '../extension.js';", '');
-  vm.runInNewContext(source, {
-    getExtensionName: () => 'Strava Heatmap',
-    browser: { runtime: { getManifest: () => ({ version }) } },
+    .replace(/^import .*;\r?\n/gm, '');
+  const extensionSource = zip.readAsText('src/extension.js').replace(/^export /gm, '');
+  vm.runInNewContext(`${extensionSource}\n${source}`, {
+    browser: { runtime: { getManifest: () => ({ version, name: 'Strava Heatmap' }) } },
     navigator: { userAgent: 'Firefox' },
     window: { location: { search: '' } },
     URLSearchParams,
@@ -60,7 +60,37 @@ function assertAboutHelpLink(zip, version, guide) {
   assert.equal(changelogLink.href, `https://github.com/tjasz/strava-heatmap-extension/blob/v${version}/CHANGELOG.md`);
 }
 
-test('builds both packages and replaces unpacked output without shell tools', (t) => {
+async function assertSettingsHelpLink(zip, version, guide) {
+  const html = zip.readAsText('src/popups/settings.html');
+  const helpTag = html.match(/<button\b[^>]*id="help"[^>]*>/);
+  assert.ok(helpTag, 'settings page has a help button');
+  const help = {
+    dataset: { guide: helpTag[0].match(/\bdata-guide="([^"]+)"/)?.[1] },
+    addEventListener(event, callback) {
+      assert.equal(event, 'click');
+      this.click = callback;
+    },
+  };
+  const source = zip.readAsText('src/popups/settings.js');
+  const handler = source.match(/  const help = document\.getElementById\('help'\);[\s\S]*?\n  \}\);/);
+  assert.ok(handler, 'settings registers a Help click handler');
+  let openedUrl;
+  let closed = false;
+  const extensionSource = zip.readAsText('src/extension.js').replace(/^export /gm, '');
+  vm.runInNewContext(`${extensionSource}\n${handler[0]}`, {
+    document: { getElementById: () => help },
+    browser: {
+      runtime: { getManifest: () => ({ version }) },
+      tabs: { create: async ({ url }) => { openedUrl = url; } },
+    },
+    window: { close: () => { closed = true; } },
+  });
+  await help.click();
+  assert.equal(openedUrl, `https://github.com/tjasz/strava-heatmap-extension/blob/v${version}/${guide}`);
+  assert.equal(closed, true);
+}
+
+test('builds both packages and replaces unpacked output without shell tools', async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'heatmap build '));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const manifest = {
@@ -69,6 +99,9 @@ test('builds both packages and replaces unpacked output without shell tools', (t
     version: '0.14.0',
     minimum_chrome_version: '88',
     background: { service_worker: 'src/background/index.js', type: 'module' },
+    host_permissions: [],
+    content_scripts: [],
+    web_accessible_resources: [],
   };
   const firefox = JSON.parse(fs.readFileSync(
     path.resolve(__dirname, '..', 'manifest-firefox.json'), 'utf8'
@@ -87,6 +120,9 @@ test('builds both packages and replaces unpacked output without shell tools', (t
     'src/clients/common/colors.css': Buffer.from('/* palette filters */'),
     'src/about/index.html': fs.readFileSync(path.resolve(__dirname, '..', 'src', 'about', 'index.html')),
     'src/about/index.js': fs.readFileSync(path.resolve(__dirname, '..', 'src', 'about', 'index.js')),
+    'src/extension.js': fs.readFileSync(path.resolve(__dirname, '..', 'src', 'extension.js')),
+    'src/popups/settings.html': fs.readFileSync(path.resolve(__dirname, '..', 'src', 'popups', 'settings.html')),
+    'src/popups/settings.js': fs.readFileSync(path.resolve(__dirname, '..', 'src', 'popups', 'settings.js')),
   };
   for (const [file, contents] of Object.entries(files)) {
     const destination = path.join(root, file);
@@ -106,6 +142,7 @@ test('builds both packages and replaces unpacked output without shell tools', (t
   for (const browser of ['chrome', 'firefox']) {
     const zip = new AdmZip(path.join(dist, `0.14.0-${browser}.zip`));
     assertAboutHelpLink(zip, manifest.version, 'README.md');
+    await assertSettingsHelpLink(zip, manifest.version, 'README.md');
     const expectedManifest = browser === 'chrome' ? chromeManifest : {
       ...chromeManifest,
       background: firefox.background,
@@ -187,6 +224,7 @@ test('CalTopo-only packages retain their dependencies without other client integ
   for (const browser of ['chrome', 'firefox']) {
     const zip = new AdmZip(path.join(dist, `${version}-caltopo-only-${browser}.zip`));
     assertAboutHelpLink(zip, version, 'doc/userguides/caltopo.md');
+    await assertSettingsHelpLink(zip, version, 'doc/userguides/caltopo.md');
     const built = JSON.parse(zip.readAsText('manifest.json'));
     assert.equal(built.name, manifest.name.replace(/\s*\[DEV\]\s*$/, '').trim());
     assert.equal(built.description, 'Overlay Strava Global Heatmap in CalTopo to reveal popular routes and patterns.');
@@ -227,7 +265,7 @@ test('CalTopo-only packages retain their dependencies without other client integ
       ...clientFiles,
       'src/background/index.js', 'src/background/permissions.js', 'src/extension.js',
       'src/about/index.js', 'src/about/index.css',
-      'src/popups/settings.html', 'src/popups/settings.js', 'src/popups/settings.css',
+      'src/popups/settings.js', 'src/popups/settings.css',
       'lib/browser-polyfill.min.js', 'lib/sortablejs@1.15.0.esm.min.js',
       'icons/icon-48.png', 'icons/icon-48-grayscale.png',
       'icons/icon-128.png', 'icons/icon-128-grayscale.png',
@@ -236,6 +274,9 @@ test('CalTopo-only packages retain their dependencies without other client integ
       assert.ok(zip.getEntry(file), `missing ${file}`);
       assert.deepEqual(zip.readFile(file), fs.readFileSync(path.join(root, file)));
     }
+    assert.equal(zip.readAsText('src/popups/settings.html'),
+      fs.readFileSync(path.join(root, 'src', 'popups', 'settings.html'), 'utf8')
+        .replace('data-guide="README.md"', 'data-guide="doc/userguides/caltopo.md"'));
     // Check static imports and local HTML/CSS references against the actual archive.
     for (const entry of entries.filter((entry) => /\.(js|html|css)$/.test(entry.entryName))) {
       const source = zip.readAsText(entry);

@@ -788,8 +788,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.close();
   });
 
-  document.getElementById('help').addEventListener('click', async () => {
-    await browser.tabs.create({ url: getDocUrl('README.md') });
+  const help = document.getElementById('help');
+  help.addEventListener('click', async () => {
+    await browser.tabs.create({ url: getDocUrl(help.dataset.guide) });
     window.close();
   });
 

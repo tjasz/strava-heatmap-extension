@@ -78,7 +78,8 @@ This creates `dist/<version>-caltopo-only-chrome.zip`,
 `dist/<version>-caltopo-only-chrome/`, without replacing the full builds.
 These packages omit the other client integrations, their site permissions, and
 their "Try with" links on the about page. The about page's **Help & Instructions**
-link opens the [CalTopo user guide](./doc/userguides/caltopo.md) instead of this README.
+link and the settings **Help** link open the [CalTopo user guide](./doc/userguides/caltopo.md)
+instead of this README.
 They retain Strava authentication, settings, and the shared snapping modules needed
 by CalTopo.
 
