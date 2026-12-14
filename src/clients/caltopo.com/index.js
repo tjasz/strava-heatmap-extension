@@ -565,7 +565,7 @@ function createLayerControls(config) {
   const swatch = document.createElement('div');
   swatch.className = 'MuiBox-root strava-heatmap-swatch';
   swatch.setAttribute('aria-hidden', 'true');
-  swatch.style.backgroundImage = config.swatch;
+  swatch.style.setProperty('--strava-heatmap-palette', config.swatch);
 
   const selectedIcon = document.createElement('div');
   selectedIcon.className = 'strava-heatmap-selected-icon';

@@ -412,6 +412,14 @@
   width: 28px;
 }
 
+.strava-heatmap-swatch::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: var(--strava-heatmap-palette);
+  opacity: 0.5;
+}
+
 .strava-heatmap-selected-icon {
   position: absolute;
   top: 0;

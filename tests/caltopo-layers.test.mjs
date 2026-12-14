@@ -26,6 +26,10 @@ test('CalTopo keeps the small settings gear right-aligned on the heading row', a
 test('CalTopo preserves native selection check styling', async () => {
   const css = await readFile(new URL('../src/clients/caltopo.com/index.css', import.meta.url), 'utf8');
   assert.doesNotMatch(css.match(/\.strava-heatmap-swatch\s*\{[^}]*\}/)[0], /\bopacity\s*:/);
+  const palette = css.match(/\.strava-heatmap-swatch::before\s*\{[^}]*\}/)[0];
+  assert.match(palette, /background-image:\s*var\(--strava-heatmap-palette\)/);
+  assert.match(palette, /opacity:\s*0\.5;/);
+  assert.doesNotMatch(css.match(/\.strava-heatmap-selected-icon\s*\{[^}]*\}/)[0], /\bopacity\s*:/);
   assert.match(css.match(/\.strava-heatmap-selected-icon\s*\{[^}]*\}/)[0],
     /background-color:\s*rgba\(255, 255, 255, 0\.9\)/);
 });
@@ -613,7 +617,7 @@ for (const renderer of ['leaflet', 'google']) {
       assert.equal(f.list.children[index].attributes.value, labels[index]);
       assert.equal(input.attributes['aria-label'], `${labels[index]} opacity`);
       assert.equal(value.attributes['aria-label'], `${labels[index]} opacity percent`);
-      assert.equal(button.children[0].style.backgroundImage, getSwatch(colors[index]));
+      assert.equal(button.children[0].style['--strava-heatmap-palette'], getSwatch(colors[index]));
     }
   });
 
@@ -624,17 +628,17 @@ for (const renderer of ['leaflet', 'google']) {
     const swatch = button.children[0];
     const background = 'linear-gradient(to right, #00000000, #ff000080, #ffffffff)';
     const title = button.children[1].children[0].children[0];
-    assert.equal(swatch.style.backgroundImage, background);
+    assert.equal(swatch.style['--strava-heatmap-palette'], background);
     assert.equal(title.textContent, 'Trail Run (Weekly)');
     assert.equal(button.attributes['aria-label'], 'Trail Run (Weekly)');
     button.handlers.click();
     assert.equal(swatch.children[0].style.display, 'none');
-    assert.equal(swatch.style.backgroundImage, background);
+    assert.equal(swatch.style['--strava-heatmap-palette'], background);
     f.authChanged(false);
-    assert.equal(f.row(0).button.children[0].style.backgroundImage, background);
+    assert.equal(f.row(0).button.children[0].style['--strava-heatmap-palette'], background);
     assert.equal(f.row(0).button.children[1].children[0].children[0].textContent, 'Trail Run (Weekly)');
     f.row(0).button.handlers.click();
-    assert.equal(f.row(0).button.children[0].style.backgroundImage, background);
+    assert.equal(f.row(0).button.children[0].style['--strava-heatmap-palette'], background);
     assert.equal(f.row(0).button.children[0].children[0].style.display, '');
   });
 
@@ -841,7 +845,7 @@ for (const renderer of ['leaflet', 'google']) {
       assert.equal(button.attributes['aria-label'], title.textContent);
       assert.ok(!title.textContent.includes('Strava Heatmap'));
       assert.equal(button.children[0].className, 'MuiBox-root strava-heatmap-swatch');
-      assert.equal(button.children[0].style.backgroundImage, getSwatch(['orange', 'blue', 'purple'][index]));
+      assert.equal(button.children[0].style['--strava-heatmap-palette'], getSwatch(['orange', 'blue', 'purple'][index]));
       const selectedIcon = button.children[0].children[0];
       assert.equal(selectedIcon.className, 'strava-heatmap-selected-icon');
       assert.equal(selectedIcon.style.display, index === 1 ? '' : 'none');
@@ -861,7 +865,7 @@ for (const renderer of ['leaflet', 'google']) {
     for (let index = 0; index < 3; index++) {
       const swatch = f.row(index).button.children[0];
       assert.equal(swatch.className, 'MuiBox-root strava-heatmap-swatch');
-      assert.equal(swatch.style.backgroundImage, getSwatch(['orange', 'blue', 'purple'][index]));
+      assert.equal(swatch.style['--strava-heatmap-palette'], getSwatch(['orange', 'blue', 'purple'][index]));
       assert.equal(swatch.children[0].style.display, '');
     }
     assert.equal(f.mapOverlays.length, 3);
@@ -882,7 +886,7 @@ for (const renderer of ['leaflet', 'google']) {
     assert.equal(f.row(1).button.attributes['aria-expanded'], 'false');
     const deselectedSwatch = f.row(1).button.children[0];
     assert.equal(deselectedSwatch.className, 'MuiBox-root strava-heatmap-swatch');
-    assert.equal(deselectedSwatch.style.backgroundImage, getSwatch('blue'));
+    assert.equal(deselectedSwatch.style['--strava-heatmap-palette'], getSwatch('blue'));
     assert.equal(deselectedSwatch.children[0].style.display, 'none');
     assert.equal(f.getSnapLayer().id, 'strava-heatmap-ride', 'snapping follows the remaining top layer');
     assert.deepEqual(Array.from(f.getSheetLayers(), (layer) => layer.id),
