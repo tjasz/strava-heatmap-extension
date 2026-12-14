@@ -114,13 +114,13 @@ console, run `browser.storage.local.set({ customgradients: true })` (use
 Set `customgradients` to `false` to hide them again; a missing key defaults to
 `false`. Saved custom palettes remain available in the layer color dropdown.
 
-The **Gradients** tab shows every built-in palette with a 256-by-10-pixel preview,
-name, and emoji.
+The **Gradients** tab shows every built-in palette with a 256-by-10-pixel preview
+and name.
 
 ![Viewing Gradients](../../images/screenshot4.png)
 
-Click **Add Gradient** to define a custom palette: enter its name
-and emoji, then edit, add, remove, and reorder color and opacity stops. The preview
+Click **Add Gradient** to define a custom palette: enter its name,
+then edit, add, remove, and reorder color and opacity stops. The preview
 remains visible while editing and updates when stops change. **Done**
 returns to its preview; **Edit** reopens the controls. Choose the named palette
 from a layer's color dropdown and click **Apply changes** to save.

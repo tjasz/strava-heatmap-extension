@@ -19,7 +19,7 @@ test('personal flags and optional dates survive storage and reach tile requests'
       activity: 'all', color, period: 'personal',
       ...(color === 'grayscale' ? {
         gradientStops: DEFAULT_GRADIENT_STOPS,
-        gradientId: 'test', gradientName: 'Test', gradientEmoji: 'T',
+        gradientId: 'test', gradientName: 'Test',
       } : {}),
       personalFilters: {
         ...Object.fromEntries(Object.entries(PERSONAL_FILTER_DEFAULTS).map(([key, value]) => [key, !value])),

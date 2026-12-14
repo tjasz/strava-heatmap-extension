@@ -227,7 +227,7 @@ test('palette popup shows exact light/dark previews and supports selection and d
   assert.equal(changes, 2, 'custom gradients remain selectable');
 
   const custom = context.createColorPicker(select.value, () => {}).querySelector('.color-button');
-  assert.equal(custom.textContent, 'T Trail');
+  assert.equal(custom.textContent, 'Trail');
   const customSwatch = custom.querySelector('.swatch');
   assert.deepEqual([...customSwatch.image.data.slice(0, 4)], [18, 52, 86, 51]);
   assert.deepEqual([...customSwatch.image.data.slice(1020, 1024)], [171, 205, 239, 255]);
@@ -531,29 +531,16 @@ test('settings preserve weekly types through editing, adding, sorting, applying 
   name.value = 'e\u0301'.repeat(21);
   await name.oninput();
   assert.equal(name.value, 'e\u0301'.repeat(20), 'names do not split combining characters');
+  name.value = 'a'.repeat(21);
+  await name.oninput({ isComposing: true });
+  assert.equal(name.value, 'a'.repeat(21), 'active composition is not interrupted');
+  await name.oncompositionend();
+  assert.equal(name.value, 'a'.repeat(20), 'the limit is applied when composition finishes');
   name.value = 'Trail: colors; 🌲';
   await name.oninput();
-  const emoji = customItem().querySelector('.gradient-emoji');
-  assert.equal(emoji['aria-description'], 'Maximum 2 characters');
-  for (const pair of ['🌲🔥', '👩🏽‍🚀🇸🇮', '👨‍👩‍👧‍👦❤️']) {
-    emoji.value = pair;
-    await emoji.oninput();
-    assert.equal(emoji.value, pair, 'two visible emoji fit, including combined emoji');
-    emoji.value += '🌲';
-    await emoji.oninput();
-    assert.equal(emoji.value, pair, 'extra emoji are removed without splitting the first two');
-    assert.ok(select(0, 'color').options.find((option) => option.value === 'custom-1')
-      .textContent.startsWith(`${pair} `), 'the dropdown receives the limited value');
-  }
-  emoji.value = 'abc';
-  await emoji.oninput({ isComposing: true });
-  assert.equal(emoji.value, 'abc', 'active composition is not interrupted');
-  await emoji.oncompositionend();
-  assert.equal(emoji.value, 'ab', 'the limit is applied when composition finishes');
-  emoji.value = '🌲';
-  await emoji.oninput();
+  assert.equal(customItem().querySelector('.gradient-emoji'), undefined);
   assert.equal(select(0, 'color').options.find((option) => option.value === 'custom-1').textContent,
-    '🌲 Trail: colors; 🌲');
+    'Trail: colors; 🌲');
   const stops = (index) => customItem(index).querySelectorAll('.gradient-stop');
   const input = (index, stop, kind) => stops(index)[stop].querySelector(`.gradient-stop-${kind}`);
   assert.equal(stops(0).length, 2);
@@ -583,6 +570,7 @@ test('settings preserve weekly types through editing, adding, sorting, applying 
 
   await customItem().querySelector('.gradient-done').onclick();
   assert.equal(stops(0).length, 0);
+  assert.equal(customItem().querySelector('.gradient-label').textContent, 'Trail: colors; 🌲');
   assert.ok(customItem().className.split(' ').includes('gradient-summary'));
   const customPreview = customItem().querySelector('canvas');
   assert.deepEqual([...customPreview.image.data.slice(0, 4)], [255, 255, 255, 255]);
@@ -612,7 +600,8 @@ test('settings preserve weekly types through editing, adding, sorting, applying 
   assert.equal(presets[0].gradientId, 'custom-1');
   assert.deepEqual(presets[0].gradientStops, presets[1].gradientStops);
   assert.equal(presets[0].gradientStops[0].color, '#abcdef');
-  assert.equal(presets[0].gradientEmoji, '🌲');
+  assert.equal(Object.hasOwn(presets[0], 'gradientEmoji'), false);
+  assert.equal(Object.hasOwn(gradients[0], 'emoji'), false);
   assert.equal(gradients[0].name, 'Trail: colors; 🌲');
   await onReady();
   assert.equal(ids['apply-settings'].disabled, true, 'saved gradients and periods must reload unchanged');
@@ -636,7 +625,7 @@ test('settings preserve weekly types through editing, adding, sorting, applying 
   await emptyName.oninput();
   assert.equal(ids['apply-settings'].disabled, false);
   await customItem().querySelector('.gradient-done').onclick();
-  assert.equal(customItem().querySelector('.gradient-label').textContent, '🌲 Renamed');
+  assert.equal(customItem().querySelector('.gradient-label').textContent, 'Renamed');
   await ids['apply-settings'].onclick();
   await ids['reset-settings'].onclick();
   assert.equal(gradients.length, 1, 'resetting layers preserves custom palettes');

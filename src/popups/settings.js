@@ -23,7 +23,7 @@ import {
 import { PALETTES } from '../clients/common/palettes.js';
 
 const MAX_LAYERS = 8;
-const GRADIENT_FIELD_LIMITS = { name: 20, emoji: 2 };
+const GRADIENT_NAME_LIMIT = 20;
 const characterSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 let gradients = [];
 let gradientOrder = [];
@@ -33,7 +33,7 @@ const editingGradients = new Set();
 function gradientOptions() {
   const options = new Map([
     ...COLOR_OPTIONS.filter(([value]) => value in PALETTES),
-    ...gradients.map(({ id, name, emoji }) => [id, `${emoji} ${name}`]),
+    ...gradients.map(({ id, name }) => [id, name]),
   ]);
   return getGradientOrder(gradients, gradientOrder).map((id) => [id, options.get(id)]);
 }
@@ -512,7 +512,6 @@ function getCurrentLayers() {
     if (gradient) {
       layer.gradientId = gradient.id;
       layer.gradientStops = gradient.gradientStops;
-      layer.gradientEmoji = gradient.emoji;
     }
     return layer;
   });
@@ -588,13 +587,11 @@ function createGradientPreview(gradient) {
 }
 
 function readGradientEditor(item, gradient) {
-  for (const [key, limit] of Object.entries(GRADIENT_FIELD_LIMITS)) {
-    const input = item.querySelector(`.gradient-${key}`);
-    const value = [...characterSegmenter.segment(input.value)]
-      .slice(0, limit).map(({ segment }) => segment).join('');
-    if (input.value !== value) input.value = value;
-    gradient[key] = value;
-  }
+  const input = item.querySelector('.gradient-name');
+  const value = [...characterSegmenter.segment(input.value)]
+    .slice(0, GRADIENT_NAME_LIMIT).map(({ segment }) => segment).join('');
+  if (input.value !== value) input.value = value;
+  gradient.name = value;
   gradient.gradientStops = [...item.querySelectorAll('.gradient-stop')].map((row) => ({
     color: row.querySelector('.gradient-stop-color').value,
     opacity: Number(row.querySelector('.gradient-stop-opacity').value) / 100,
@@ -605,7 +602,7 @@ function renderGradients() {
   const list = document.getElementById('gradient-list');
   list.innerHTML = '';
   const builtins = COLOR_OPTIONS.filter(([id]) => id in PALETTES).map(([id, label]) => ({
-    id, name: label, emoji: '',
+    id, name: label,
   }));
   gradientOrder = getGradientOrder(gradients, gradientOrder);
   const byId = new Map([...builtins, ...gradients].map((gradient) => [gradient.id, gradient]));
@@ -622,26 +619,24 @@ function renderGradients() {
     if (editingGradients.has(gradient.id)) {
       const fields = document.createElement('div');
       fields.className = 'gradient-fields';
-      for (const [key, label] of [['name', 'Name'], ['emoji', 'Emoji']]) {
-        const field = document.createElement('label');
-        field.textContent = label;
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.className = `gradient-${key}`;
-        input.value = gradient[key];
-        input.required = true;
-        input.setAttribute('aria-description', `Maximum ${GRADIENT_FIELD_LIMITS[key]} characters`);
-        input.title = `Maximum ${GRADIENT_FIELD_LIMITS[key]} characters`;
-        const onInput = (event) => {
-          if (event?.isComposing) return;
-          readGradientEditor(item, gradient);
-          void renderLayers(getCurrentLayers());
-        };
-        input.addEventListener('input', onInput);
-        input.addEventListener('compositionend', onInput);
-        field.appendChild(input);
-        fields.appendChild(field);
-      }
+      const field = document.createElement('label');
+      field.textContent = 'Name';
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'gradient-name';
+      input.value = gradient.name;
+      input.required = true;
+      input.setAttribute('aria-description', `Maximum ${GRADIENT_NAME_LIMIT} characters`);
+      input.title = `Maximum ${GRADIENT_NAME_LIMIT} characters`;
+      const onInput = (event) => {
+        if (event?.isComposing) return;
+        readGradientEditor(item, gradient);
+        void renderLayers(getCurrentLayers());
+      };
+      input.addEventListener('input', onInput);
+      input.addEventListener('compositionend', onInput);
+      field.appendChild(input);
+      fields.appendChild(field);
       item.appendChild(fields);
       item.appendChild(createGradientPreview(gradient));
       item.appendChild(createGradientControls(gradient, async (update) => {
@@ -656,7 +651,7 @@ function renderGradients() {
       done.addEventListener('click', async () => {
         readGradientEditor(item, gradient);
         if (!validateCustomGradients([gradient])) {
-          showError(new Error('Enter a name and emoji for this gradient.'));
+          showError(new Error('Enter a name for this gradient.'));
           return;
         }
         document.getElementById('settings-error').hidden = true;
@@ -669,7 +664,7 @@ function renderGradients() {
       item.classList.add('gradient-summary');
       const label = document.createElement('div');
       label.className = 'gradient-label';
-      label.textContent = `${gradient.emoji} ${gradient.name}`.trim();
+      label.textContent = gradient.name;
       item.append(label, createGradientPreview(gradient));
       if (!(gradient.id in PALETTES)) {
         const edit = document.createElement('button');
@@ -772,7 +767,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const gradient = {
       id: crypto.randomUUID(),
       name: `Custom Gradient ${gradients.length + 1}`,
-      emoji: '⚫',
       gradientStops: normalizeGradientStops(),
     };
     gradients.push(gradient);

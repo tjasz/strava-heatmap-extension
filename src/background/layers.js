@@ -79,7 +79,6 @@ export function formatLayerPresets(layerPresets) {
 				if (layer.gradientId !== undefined) {
 					fields.push(`gradient=${encodeURIComponent(JSON.stringify({
 						gradientId: layer.gradientId,
-						gradientEmoji: layer.gradientEmoji,
 						gradientName: layer.gradientName,
 					}))}`);
 				}
@@ -147,7 +146,6 @@ export function validateCustomGradients(gradients) {
 		gradients.every((gradient) =>
 			typeof gradient.id === 'string' && gradient.id.length > 0 &&
 			typeof gradient.name === 'string' && gradient.name.trim().length > 0 &&
-			typeof gradient.emoji === 'string' && gradient.emoji.trim().length > 0 &&
 			validateLayerPresets([{
 				activity: 'all', color: 'grayscale', gradientStops: gradient.gradientStops,
 			}])
@@ -159,10 +157,10 @@ export function resolveGradientLayers(layers, gradients) {
 		if (layer.color !== 'grayscale' || layer.gradientId === undefined) return layer;
 		const gradient = gradients.find(({ id }) => id === layer.gradientId);
 		if (!gradient) throw new Error(`Unknown gradient: ${layer.gradientId}`);
+		const { gradientEmoji, ...current } = layer;
 		return {
-			...layer,
+			...current,
 			gradientStops: normalizeGradientStops(gradient.gradientStops),
-			gradientEmoji: gradient.emoji,
 			gradientName: gradient.name,
 		};
 	});
@@ -188,7 +186,7 @@ export async function setGradientSettings(layers, gradients, gradientOrder = [])
 	}
 	await browser.storage.local.set({
 		layers: formatLayerPresets(resolveGradientLayers(layers, gradients)),
-		gradients,
+		gradients: gradients.map(({ emoji, ...gradient }) => gradient),
 		gradientOrder: getGradientOrder(gradients, gradientOrder),
 	});
 }
@@ -196,20 +194,20 @@ export async function setGradientSettings(layers, gradients, gradientOrder = [])
 export async function getGradientSettings() {
 	const stored = await browser.storage.local.get(['layers', 'gradients', 'gradientOrder']);
 	const layers = typeof stored.layers === 'string' ? parseLayerPresets(stored.layers) : [];
-	const gradients = stored.gradients ?? [];
-	if (!validateCustomGradients(gradients)) throw new Error('Invalid saved gradients.');
-	let migrated = false;
+	const savedGradients = stored.gradients ?? [];
+	if (!validateCustomGradients(savedGradients)) throw new Error('Invalid saved gradients.');
+	const gradients = savedGradients.map(({ emoji, ...gradient }) => gradient);
+	let migrated = savedGradients.some((gradient) => Object.hasOwn(gradient, 'emoji')) ||
+		layers.some((layer) => Object.hasOwn(layer, 'gradientEmoji'));
 	for (const layer of layers) {
 		if (layer.color !== 'grayscale' || layer.gradientId !== undefined) continue;
 		const gradient = {
 			id: crypto.randomUUID(),
 			name: `Custom Gradient ${gradients.length + 1}`,
-			emoji: '⚫',
 			gradientStops: normalizeGradientStops(layer.gradientStops),
 		};
 		gradients.push(gradient);
 		layer.gradientId = gradient.id;
-		layer.gradientEmoji = gradient.emoji;
 		migrated = true;
 	}
 	const resolved = resolveGradientLayers(layers, gradients);

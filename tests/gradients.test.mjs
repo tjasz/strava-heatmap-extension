@@ -11,7 +11,6 @@ import {
 const gradient = {
   id: 'custom-test',
   name: 'Forest: mist; 🌲',
-  emoji: '🌲',
   gradientStops: [
     { color: '#123456', opacity: 0 },
     { color: '#abcdef', opacity: 0.5 },
@@ -29,7 +28,7 @@ test('named gradients round-trip safely and update every referencing layer', asy
   t.after(() => { globalThis.browser = previous; });
   const layers = ['global', 'weekly'].map((period) => ({
     activity: 'run', color: 'grayscale', gradientId: gradient.id,
-    gradientEmoji: gradient.emoji, gradientStops: gradient.gradientStops, period,
+    gradientStops: gradient.gradientStops, period,
     gradientName: gradient.name,
   }));
   await setGradientSettings(layers, [gradient]);
@@ -39,18 +38,19 @@ test('named gradients round-trip safely and update every referencing layer', asy
   assert.deepEqual(parseLayerPresets(state.layers), loaded.layers);
   for (const legacy of [false, true]) {
     for (const config of getLayerConfigs(loaded.layers, true, 'test', false, legacy)) {
-      assert.ok(config.name.includes('🌲'));
-      assert.equal(config.emoji, gradient.emoji);
-      assert.equal(config.label, `Strava Heatmap All Foot Sports${config.id.endsWith('-weekly') ? ' (Weekly)' : ''}`);
+      assert.equal(config.emoji, undefined);
+      assert.ok(config.name.endsWith(`Strava Heatmap All Foot Sports${config.id.endsWith('-weekly') ? ' (Weekly)' : ''}`));
+      assert.ok(!config.name.includes('🌲'));
       assert.equal(config.gradientName, gradient.name);
       assert.ok(config.template.endsWith('#strava-gradient=12345600-abcdef80-ffffffff'));
     }
   }
-  const changed = { ...gradient, name: 'Renamed gradient', emoji: '🎨', gradientStops: gradient.gradientStops.slice(0, 2) };
+  const changed = { ...gradient, name: 'Renamed gradient', gradientStops: gradient.gradientStops.slice(0, 2) };
   await setGradientSettings(loaded.layers, [changed]);
   assert.ok(parseLayerPresets(state.layers).every((layer) =>
-    layer.gradientEmoji === '🎨' && layer.gradientName === changed.name && layer.gradientStops.length === 2));
-  await resetLayerPresets(true);
+    !Object.hasOwn(layer, 'gradientEmoji') && layer.gradientName === changed.name && layer.gradientStops.length === 2));
+  delete state.layers;
+  await resetLayerPresets();
   assert.deepEqual(state.gradients, [changed]);
   assert.equal((await getGradientSettings()).layers.length, 5);
 });
@@ -58,7 +58,7 @@ test('named gradients round-trip safely and update every referencing layer', asy
 test('client layer requests resolve names for already saved gradients without name metadata', async (t) => {
   const previous = globalThis.browser;
   const layers = [{ activity: 'run', color: 'grayscale', gradientId: gradient.id,
-    gradientEmoji: gradient.emoji, gradientStops: gradient.gradientStops }];
+    gradientStops: gradient.gradientStops }];
   const state = { layers: formatLayerPresets(layers), gradients: [gradient] };
   globalThis.browser = { storage: { local: {
     get: async () => structuredClone(state),
@@ -83,6 +83,7 @@ test('old per-layer gradients migrate without losing independent stops or period
   t.after(() => { globalThis.browser = previous; });
   const loaded = await getGradientSettings();
   assert.equal(loaded.gradients.length, 2);
+  assert.ok(loaded.gradients.every((value) => !Object.hasOwn(value, 'emoji')));
   assert.notEqual(loaded.gradients[0].id, loaded.gradients[1].id);
   assert.deepEqual(loaded.gradients[0].gradientStops, gradient.gradientStops.slice(0, 2));
   assert.equal(loaded.layers[1].period, 'weekly');
@@ -93,10 +94,49 @@ test('old per-layer gradients migrate without losing independent stops or period
   assert.equal(writes, 1, 'migration is persistent and idempotent');
 });
 
+test('legacy emoji fields are removed persistently without changing saved gradients or references', async (t) => {
+  const previous = globalThis.browser;
+  const legacyGradient = { ...gradient, emoji: '🌲' };
+  const layers = [undefined, 'weekly', 'personal'].map((period) => ({
+    activity: 'run', color: 'grayscale', ...(period === undefined ? {} : { period }),
+    gradientId: gradient.id, gradientName: gradient.name,
+    gradientStops: gradient.gradientStops,
+  }));
+  const legacyMetadata = encodeURIComponent(JSON.stringify({
+    gradientId: gradient.id, gradientName: gradient.name, gradientEmoji: '🌲',
+  }));
+  const state = {
+    layers: layers.map((layer) =>
+      `${formatLayerPresets([layer]).split(':gradient=')[0]}:gradient=${legacyMetadata}`
+    ).join(';'),
+    gradients: [legacyGradient],
+    gradientOrder: [gradient.id, ...getGradientOrder([]).toReversed()],
+  };
+  const order = [...state.gradientOrder];
+  let writes = 0;
+  globalThis.browser = { storage: { local: {
+    get: async () => structuredClone(state),
+    set: async (value) => { writes++; Object.assign(state, structuredClone(value)); },
+  } } };
+  t.after(() => { globalThis.browser = previous; });
+  const loaded = await getGradientSettings();
+  assert.deepEqual(loaded, { layers, gradients: [gradient], gradientOrder: order });
+  assert.deepEqual(state.gradients, [gradient]);
+  assert.deepEqual(parseLayerPresets(state.layers), layers);
+  assert.deepEqual(await getGradientSettings(), loaded);
+  assert.equal(writes, 1, 'emoji migration is persistent and idempotent');
+
+  await setGradientSettings(layers.map((layer) => ({ ...layer, gradientEmoji: '🎨' })),
+    [legacyGradient], order);
+  assert.deepEqual(state.gradients, [gradient], 'saving legacy definitions drops emoji fields');
+  assert.deepEqual(parseLayerPresets(state.layers), layers);
+});
+
 test('invalid gradients and missing references fail explicitly', async () => {
   assert.equal(validateCustomGradients([gradient]), true);
+  assert.equal(validateCustomGradients([{ ...gradient, emoji: '🌲' }]), true);
   for (const invalid of [
-    { ...gradient, name: ' ' }, { ...gradient, emoji: '' },
+    { ...gradient, name: ' ' },
     { ...gradient, gradientStops: [gradient.gradientStops[0]] },
     { ...gradient, gradientStops: [{ color: '#bad', opacity: 2 }, gradient.gradientStops[0]] },
   ]) assert.equal(validateCustomGradients([invalid]), false);

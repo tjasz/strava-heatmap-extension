@@ -175,10 +175,10 @@ Existing saved custom palettes remain available in the layer color dropdown.
 
 When enabled, settings have two tabs: **Layers** for heatmap type, sport, color, and layer order,
 and **Gradients** for palettes. The built-in palettes always appear with a
-256-by-10-pixel preview, name, and emoji.
+256-by-10-pixel preview and name.
 
-In **Gradients**, click **Add Gradient** to create a custom palette with a name
-and emoji. Its preview remains visible while editing and updates when stops change.
+In **Gradients**, click **Add Gradient** to create a custom palette.
+Its preview remains visible while editing and updates when stops change.
 Edit, add, remove, and reorder its color and opacity stops, then click
 **Done** to return to its preview. Use **Edit** to change it again. Select the
 named palette from a layer's color dropdown, then click **Apply changes** to save.
