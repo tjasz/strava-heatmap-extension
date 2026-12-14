@@ -131,54 +131,28 @@ test('custom gradients retain interpolation and source alpha with either install
   }
 });
 
-test('fallback fetches use every palette entry, including on CSS clients', async (t) => {
-  const pixels = Array.from({ length: 256 }, (_, intensity) =>
-    [intensity, intensity, intensity, 255]).flat();
-  for (const recolorPalettes of [false, true]) {
+test('fallback fetches keep their original colors for every palette and installation mode', async (t) => {
+  for (const recolorPalettes of [false, true, 'images']) {
     await t.test(String(recolorPalettes), async (t) => {
-      const state = setup(t, pixels, recolorPalettes);
-      for (const [color, ramp] of Object.entries(PALETTES)) {
+      const state = setup(t, [128, 128, 128, 255], recolorPalettes);
+      for (const color of Object.keys(PALETTES)) {
         for (const period of ['global', 'weekly']) {
           const url = tile(color, period, false);
-          assert.match(url, /\/heatmap-fallback-grayscale\.png\?/);
-          assert.equal(new URL(url).searchParams.get('heatmap-color'), color);
+          assert.match(url, /\/heatmap-fallback\.png\?/);
+          assert.equal(new URL(url).searchParams.get('heatmap-color'), null);
           const response = await window.fetch(new Request(url));
-          assert.deepEqual(await bytes(await response.blob()),
-            ramp.match(/../g).map((hex) => Number.parseInt(hex, 16)),
-            `${color} ${period}`);
+          assert.equal(await response.text(), 'original', `${color} ${period}`);
         }
       }
-      assert.equal(state.closed(), Object.keys(PALETTES).length * 2);
+      assert.equal(state.closed(), 0);
     });
   }
 });
 
-test('fallback palette recoloring accepts non-versioned branches and tags', async (t) => {
-  for (const recolorPalettes of [false, true]) {
+test('custom gradients do not add recoloring metadata to logged-out fallback tiles', async (t) => {
+  for (const recolorPalettes of [false, true, 'images']) {
     await t.test(String(recolorPalettes), async (t) => {
-      setup(t, [0, 0, 0, 255, 255, 255, 255, 255], recolorPalettes);
-      for (const reference of [
-        'heads/caltopo',
-        'heads/fixes/fallback',
-        'tags/v0.15.2.0',
-        'tags/fallback-preview',
-      ]) {
-        const url = `https://raw.githubusercontent.com/tjasz/strava-heatmap-extension/refs/${reference}/assets/heatmap-fallback-grayscale.png?heatmap-color=pink&z=12&x=1&y=2`;
-        const response = await window.fetch(url);
-        assert.deepEqual(await bytes(await response.blob()),
-          [0, 255].flatMap((intensity) => PALETTES.pink
-            .slice(intensity * 8, (intensity + 1) * 8)
-            .match(/../g).map((hex) => Number.parseInt(hex, 16))),
-          reference);
-      }
-    });
-  }
-});
-
-test('fallback images retain custom gradient stops and opacity without authentication', async (t) => {
-  for (const recolorPalettes of [false, true]) {
-    await t.test(String(recolorPalettes), async (t) => {
-      setup(t, [0, 0, 0, 255, 255, 255, 255, 255], recolorPalettes);
+      const state = setup(t, [0, 0, 0, 255, 255, 255, 255, 255], recolorPalettes);
       for (const period of ['global', 'weekly']) {
         for (const legacy of [false, true]) {
           const [config] = getLayerConfigs([{
@@ -188,47 +162,50 @@ test('fallback images retain custom gradient stops and opacity without authentic
               { color: '#abcdef', opacity: 0.5 },
             ],
           }], false, 'test', true, legacy);
-          assert.ok(config.template.endsWith('#strava-gradient=12345600-abcdef80'));
+          assert.match(config.template, /\/heatmap-fallback\.png\?/);
+          assert.equal(new URL(config.template).hash, '');
           assert.deepEqual(config.zoomExtent, [0, 20]);
           const response = await window.fetch(config.template);
-          assert.deepEqual(await bytes(await response.blob()), [
-            0x12, 0x34, 0x56, 0, 0xab, 0xcd, 0xef, 128,
-          ]);
+          assert.equal(await response.text(), 'original');
         }
       }
+      assert.equal(state.closed(), 0);
     });
   }
 });
 
-test('fallback image sources and attribute mutations use palettes on CSS clients', async (t) => {
-  const state = setup(t, [0, 0, 0, 255, 128, 128, 128, 255, 255, 255, 255, 255], false);
-  for (const mutation of [false, true]) {
-    const image = new state.Image();
-    const url = tile('pink', mutation ? 'weekly' : 'global', false);
-    if (mutation) {
-      image.source = url;
-      state.notify([{ type: 'attributes', target: image }]);
-    } else {
-      image.src = url;
-    }
-    assert.equal(image.style.visibility, 'hidden');
-    await image.loaded;
-    assert.equal(image.style.visibility, 'visible');
-    assert.deepEqual(await bytes(state.blobs.at(-1)), [0, 128, 255].flatMap((intensity) =>
-      PALETTES.pink.slice(intensity * 8, (intensity + 1) * 8)
-        .match(/../g).map((hex) => Number.parseInt(hex, 16))));
-    assert.equal(state.revoked.at(-1), image.src);
+test('fallback image sources and attribute mutations bypass recoloring even with color metadata', async (t) => {
+  for (const recolorPalettes of [false, true, 'images']) {
+    await t.test(String(recolorPalettes), async (t) => {
+      const state = setup(t, [128, 128, 128, 255], recolorPalettes);
+      for (const mutation of [false, true]) {
+        const requestCount = state.requests.length;
+        const image = new state.Image();
+        const url = `${tile('pink', 'global', false)}&heatmap-color=pink&recolor-fetch=1#strava-gradient=12345600-abcdef80`;
+        if (mutation) {
+          image.source = url;
+          state.notify([{ type: 'attributes', target: image }]);
+        } else {
+          image.src = url;
+        }
+        assert.equal(image.style.visibility, 'visible');
+        assert.equal(image.src, url);
+        assert.equal(state.requests.length, requestCount);
+        assert.equal(await (await window.fetch(url)).text(), 'original');
+      }
+      assert.equal(state.blobs.length, 0);
+      assert.equal(state.closed(), 0);
+    });
   }
 });
 
-test('CSS clients leave named Strava palettes untouched; unrelated and old fallback URLs bypass recoloring', async (t) => {
+test('CSS clients leave named Strava palettes untouched; unrelated and fallback URLs bypass recoloring', async (t) => {
   for (const recolorPalettes of [false, true]) {
     await t.test(String(recolorPalettes), async (t) => {
       const state = setup(t, [128, 128, 128, 255], recolorPalettes);
       const urls = [
         'https://example.com/weeklyheat/1/2/3?heatmap-color=pink',
         'https://raw.githubusercontent.com/example/fallback.png',
-        'https://raw.githubusercontent.com/example/heatmap-fallback-grayscale.png?heatmap-color=pink',
         'https://raw.githubusercontent.com/tjasz/strava-heatmap-extension/refs/tags/vtest/assets/heatmap-fallback.png?heatmap-color=pink',
         tile('unknown'),
         tile('unknown', 'global', false),

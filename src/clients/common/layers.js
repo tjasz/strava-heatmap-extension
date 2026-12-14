@@ -241,7 +241,7 @@ function getLayerConfig(
         ? `Shows ${activityName.toLowerCase()} from your own Strava activities (Strava Premium subscribers only) in ${COLORS[color] ?? color} color.`
         : `Shows ${activityName.toLowerCase()} aggregated, public Strava activities over the last ${period === 'weekly' ? 'week (Strava Premium subscribers only)' : 'year'} in ${COLORS[color] ?? color} color.`,
     template:
-      color === 'grayscale'
+      authenticated && color === 'grayscale'
         ? `${template}#strava-gradient=${gradientStops
             .map(formatGradientStop)
             .join('-')}`
@@ -265,7 +265,7 @@ function getTileTemplate(
   personalFilters = {}
 ) {
   if (!authenticated) {
-    return `https://raw.githubusercontent.com/tjasz/strava-heatmap-extension/refs/tags/v${version}/assets/heatmap-fallback-grayscale.png?v=1&z={z}&x={x}&y={y}`;
+    return `https://raw.githubusercontent.com/tjasz/strava-heatmap-extension/refs/tags/v${version}/assets/heatmap-fallback.png?v=1&z={z}&x={x}&y={y}`;
   }
   if (period === 'personal') {
     const filterType = PERSONAL_ACTIVITY_FILTERS[activity] ?? activity;

@@ -32,18 +32,14 @@ function hexToRgba(hex) {
 }
 
 function getColorRamp(url, recolorPalettes) {
+  if (
+    typeof url !== 'string' ||
+    !/^https:\/\/(?:content-[a-c]\.strava\.com\/(?:identified\/globalheat|weeklyheat)\/|personal-heatmaps-external\.strava\.com\/tiles\/)/.test(url)
+  ) return null;
+
   const gradient = getGradient(url);
   if (gradient) return { stops: gradient, palette: false };
-  if (typeof url !== 'string') return null;
-
-  // Fallback images use the canvas path even on clients with CSS palettes.
-  const fallback = /^https:\/\/raw\.githubusercontent\.com\/tjasz\/strava-heatmap-extension\/refs\/(?:tags|heads)\/[^?#]+\/assets\/heatmap-fallback-grayscale\.png(?:[?#]|$)/.test(url);
-  if (
-    !fallback && (
-      !recolorPalettes ||
-      !/^https:\/\/(?:content-[a-c]\.strava\.com\/(?:identified\/globalheat|weeklyheat)\/|personal-heatmaps-external\.strava\.com\/tiles\/)/.test(url)
-    )
-  ) return null;
+  if (!recolorPalettes) return null;
 
   const color = new URL(url).searchParams.get('heatmap-color');
   return Object.hasOwn(PALETTE_RAMPS, color)
