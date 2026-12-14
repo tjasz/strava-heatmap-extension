@@ -383,7 +383,7 @@ function updateControls() {
   for (const [id, controls] of controlsById) {
     const { enabled, opacity } = layerStates.get(id);
     const { stack, toggleButton, controlsCollapse, opacityInput, opacityValue } = controls;
-    controls.swatchEmoji.style.display = enabled ? 'none' : '';
+    controls.swatch.style.backgroundImage = enabled ? 'none' : controls.swatchBackground;
     controls.selectedIcon.style.display = enabled ? '' : 'none';
     stack.classList.toggle('strava-heatmap-layer-active', enabled);
     toggleButton.setAttribute('aria-pressed', String(enabled));
@@ -483,7 +483,7 @@ function createLayerControls(config) {
   ribbon.id = `${RIBBON_ID}-${config.id}`;
   ribbon.className =
     'MuiListItem-root MuiListItem-gutters MuiListItem-padding css-5rcv3b';
-  const label = config.label;
+  const label = config.name.replace(/^\u{e0020}+/u, '');
   ribbon.setAttribute('value', label);
 
   const stack = document.createElement('div');
@@ -504,10 +504,7 @@ function createLayerControls(config) {
   const swatch = document.createElement('div');
   swatch.className = 'MuiBox-root strava-heatmap-swatch';
   swatch.setAttribute('aria-hidden', 'true');
-  const swatchEmoji = document.createElement('span');
-  swatchEmoji.className = 'strava-heatmap-swatch-emoji';
-  swatchEmoji.textContent = config.emoji;
-  swatch.appendChild(swatchEmoji);
+  swatch.style.backgroundImage = config.swatch;
 
   const selectedIcon = document.createElement('div');
   selectedIcon.className = 'strava-heatmap-selected-icon';
@@ -609,7 +606,7 @@ function createLayerControls(config) {
   ribbon.appendChild(stack);
   return {
     ribbon, stack, toggleButton, controlsCollapse, opacityInput, opacityValue,
-    swatch, swatchEmoji, selectedIcon,
+    swatch, swatchBackground: config.swatch, selectedIcon,
   };
 }
 

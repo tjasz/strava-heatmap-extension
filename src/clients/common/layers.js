@@ -233,6 +233,9 @@ function getLayerConfig(
     name: `${'󠀠'.repeat(position)}${
       short ? activityName : `Strava Heatmap ${activityName}`
     }${PERIOD_SUFFIX[period] ?? ''}`,
+    swatch: color === 'grayscale'
+      ? `linear-gradient(to right, ${gradientStops.map((stop) => `#${formatGradientStop(stop)}`).join(', ')})`
+      : getSwatch(color),
     description:
       period === 'personal'
         ? `Shows ${activityName.toLowerCase()} from your own Strava activities (Strava Premium subscribers only) in ${COLORS[color] ?? color} color.`

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
-import { getLayerConfigs, parseLayerPresets } from '../src/clients/common/layers.js';
+import { getLayerConfigs, getSwatch, parseLayerPresets } from '../src/clients/common/layers.js';
 
 const source = (await readFile(new URL('../src/clients/caltopo.com/index.js', import.meta.url), 'utf8'))
   .replace(/^import[\s\S]*?from ['"][^'"]+['"];?/gm, '');
@@ -23,10 +23,11 @@ test('CalTopo keeps the small settings gear right-aligned on the heading row', a
   assert.match(svg, /height:\s*18px/);
 });
 
-test('CalTopo dims only the swatch emoji to 50% opacity', async () => {
+test('CalTopo preserves native selection check styling', async () => {
   const css = await readFile(new URL('../src/clients/caltopo.com/index.css', import.meta.url), 'utf8');
-  assert.match(css, /\.strava-heatmap-swatch-emoji\s*\{\s*opacity:\s*0\.5;\s*\}/);
   assert.doesNotMatch(css.match(/\.strava-heatmap-swatch\s*\{[^}]*\}/)[0], /\bopacity\s*:/);
+  assert.match(css.match(/\.strava-heatmap-selected-icon\s*\{[^}]*\}/)[0],
+    /background-color:\s*rgba\(255, 255, 255, 0\.9\)/);
 });
 
 test('CalTopo keeps swatches and names on one row without native generated layout classes', async () => {
@@ -48,14 +49,14 @@ test('CalTopo matches native selected swatch and SVG styles without generated cl
   const css = await readFile(new URL('../src/clients/caltopo.com/index.css', import.meta.url), 'utf8');
   const swatch = css.match(/\.strava-heatmap-swatch\s*\{[^}]*\}/)[0];
   assert.match(swatch, /position:\s*relative/);
-  assert.match(swatch, /background-color:\s*rgba\(204, 93, 49, 0\.15\)/);
+  assert.match(swatch, /border-radius:\s*14px/);
+  assert.match(swatch, /border:\s*1px solid rgba\(128, 128, 128, 0\.5\)/);
   const selected = css.match(/\.strava-heatmap-selected-icon\s*\{[^}]*\}/)[0];
   assert.match(selected, /position:\s*absolute/);
   assert.match(selected, /top:\s*0;/);
   assert.match(selected, /left:\s*0;/);
   assert.match(selected, /width:\s*100%/);
   assert.match(selected, /height:\s*100%/);
-  assert.match(selected, /background-color:\s*rgba\(255, 255, 255, 0\.9\)/);
   assert.match(selected, /border-radius:\s*14px/);
   const icon = css.match(/\.strava-heatmap-check-icon\s*\{[^}]*\}/)[0];
   assert.match(icon, /width:\s*1em/);
@@ -503,7 +504,7 @@ for (const renderer of ['leaflet', 'google']) {
     const labels = [
       'All Sports', 'All Cycle Sports', 'All Foot Sports', 'All Water Sports', 'All Winter Sports',
     ];
-    const emojis = ['🟠', '🟣', '🌅', '🔵', '⚪'];
+    const colors = ['orange', 'purple', 'sunset', 'blue', 'highcontrast'];
     for (let index = 0; index < labels.length; index++) {
       const { button, input, value } = f.row(index);
       const title = button.children[1].children[0].children[0];
@@ -513,27 +514,29 @@ for (const renderer of ['leaflet', 'google']) {
       assert.equal(f.list.children[index].attributes.value, labels[index]);
       assert.equal(input.attributes['aria-label'], `${labels[index]} opacity`);
       assert.equal(value.attributes['aria-label'], `${labels[index]} opacity percent`);
-      assert.equal(button.children[0].children[0].textContent, emojis[index]);
+      assert.equal(button.children[0].style.backgroundImage, index === 0 ? 'none' : getSwatch(colors[index]));
     }
   });
 
-  test(`${renderer} moves custom gradient emoji into the swatch without splitting compound emoji`, () => {
-    const emoji = '👩🏽‍🚀';
-    const metadata = encodeURIComponent(JSON.stringify({ gradientEmoji: emoji }));
+  test(`${renderer} shows custom gradient colors and opacity without emojis across auth changes`, () => {
     const f = fixture(renderer, undefined,
-      `sport_TrailRun:grayscale:weekly:#000000:#ffffff:0:1:gradient=${metadata}`);
+      'sport_TrailRun:grayscale:weekly:#000000,0|#ff0000,0.5|#ffffff,1');
     const { button } = f.row(0);
-    const swatchEmoji = button.children[0].children[0];
+    const swatch = button.children[0];
+    const background = 'linear-gradient(to right, #00000000, #ff000080, #ffffffff)';
     const title = button.children[1].children[0].children[0];
-    assert.equal(swatchEmoji.textContent, emoji);
+    assert.equal(swatch.style.backgroundImage, 'none');
     assert.equal(title.textContent, 'Trail Run (Weekly)');
     assert.equal(button.attributes['aria-label'], 'Trail Run (Weekly)');
     button.handlers.click();
-    assert.equal(swatchEmoji.style.display, '');
-    assert.equal(swatchEmoji.textContent, emoji);
+    assert.equal(swatch.children[0].style.display, 'none');
+    assert.equal(swatch.style.backgroundImage, background);
     f.authChanged(false);
-    assert.equal(f.row(0).button.children[0].children[0].textContent, emoji);
+    assert.equal(f.row(0).button.children[0].style.backgroundImage, background);
     assert.equal(f.row(0).button.children[1].children[0].children[0].textContent, 'Trail Run (Weekly)');
+    f.row(0).button.handlers.click();
+    assert.equal(f.row(0).button.children[0].style.backgroundImage, 'none');
+    assert.equal(f.row(0).button.children[0].children[0].style.display, '');
   });
 
   test(`${renderer} synchronizes the opacity slider and editable percentage without losing drafts`, () => {
@@ -732,14 +735,13 @@ for (const renderer of ['leaflet', 'google']) {
       const config = getLayerConfigs(
         parseLayerPresets(presets), true, '0', true,
       )[index];
-      assert.equal(title.textContent, config.label);
+      assert.equal(title.textContent, config.name.replace(/^\u{e0020}+/u, ''));
       assert.equal(button.attributes['aria-label'], title.textContent);
       assert.ok(!title.textContent.includes('Strava Heatmap'));
       assert.equal(button.children[0].className, 'MuiBox-root strava-heatmap-swatch');
-      assert.equal(button.children[0].children[0].className, 'strava-heatmap-swatch-emoji');
-      assert.equal(button.children[0].children[0].textContent, ['🟠', '🔵', '🟣'][index]);
-      assert.equal(button.children[0].children[0].style.display, index === 1 ? 'none' : '');
-      const selectedIcon = button.children[0].children[1];
+      assert.equal(button.children[0].style.backgroundImage,
+        index === 1 ? 'none' : getSwatch(['orange', 'blue', 'purple'][index]));
+      const selectedIcon = button.children[0].children[0];
       assert.equal(selectedIcon.className, 'strava-heatmap-selected-icon');
       assert.equal(selectedIcon.style.display, index === 1 ? '' : 'none');
       const svg = selectedIcon.children[0];
@@ -758,8 +760,8 @@ for (const renderer of ['leaflet', 'google']) {
     for (let index = 0; index < 3; index++) {
       const swatch = f.row(index).button.children[0];
       assert.equal(swatch.className, 'MuiBox-root strava-heatmap-swatch');
-      assert.equal(swatch.children[0].style.display, 'none');
-      assert.equal(swatch.children[1].style.display, '');
+      assert.equal(swatch.style.backgroundImage, 'none');
+      assert.equal(swatch.children[0].style.display, '');
     }
     assert.equal(f.mapOverlays.length, 3);
     assert.equal(f.getSnapLayer().id, 'strava-heatmap-ride');
@@ -779,8 +781,8 @@ for (const renderer of ['leaflet', 'google']) {
     assert.equal(f.row(1).button.attributes['aria-expanded'], 'false');
     const deselectedSwatch = f.row(1).button.children[0];
     assert.equal(deselectedSwatch.className, 'MuiBox-root strava-heatmap-swatch');
-    assert.equal(deselectedSwatch.children[0].style.display, '');
-    assert.equal(deselectedSwatch.children[1].style.display, 'none');
+    assert.equal(deselectedSwatch.style.backgroundImage, getSwatch('blue'));
+    assert.equal(deselectedSwatch.children[0].style.display, 'none');
     assert.equal(f.getSnapLayer().id, 'strava-heatmap-ride', 'snapping follows the remaining top layer');
     assert.deepEqual(Array.from(f.getSheetLayers(), (layer) => layer.id),
       ['strava-heatmap-run', 'strava-heatmap-ride']);

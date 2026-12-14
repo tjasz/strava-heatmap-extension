@@ -315,8 +315,10 @@
 
 .strava-heatmap-swatch {
   align-items: center;
-  background-color: rgba(204, 93, 49, 0.15);
+  background-origin: border-box;
+  border: 1px solid rgba(128, 128, 128, 0.5);
   border-radius: 14px;
+  box-sizing: border-box;
   display: flex;
   flex: 0 0 28px;
   font-size: 16px;
@@ -326,10 +328,6 @@
   overflow: hidden;
   position: relative;
   width: 28px;
-}
-
-.strava-heatmap-swatch-emoji {
-  opacity: 0.5;
 }
 
 .strava-heatmap-selected-icon {
