@@ -113,7 +113,7 @@ for (const [activity, name, filter] of [
       const url = (config) => new URL(config.template.replace(/{[xyz]}/g, '1'));
       assert.equal(url(personal).searchParams.get('filter_type'), filter);
       assert.equal(personal.id, `strava-heatmap-${activity}-personal`);
-      assert.equal(personal.label, `${name} (Personal)`);
+      assert.equal(personal.name.replace(/^\u{e0020}+/u, ''), `${name} (Personal)`);
       assert.equal(url(weekly).searchParams.get('sport_types'), activity);
       assert.ok(url(global).pathname.startsWith(`/identified/globalheat/${activity}/`));
     }
