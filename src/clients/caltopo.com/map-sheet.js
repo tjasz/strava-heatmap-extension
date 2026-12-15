@@ -798,8 +798,8 @@ export function installCalTopoMapSheets(getLayers, getMap, maxTiles = 0) {
     const names = layers.map((layer) => {
       const color = new URL(layer.template).searchParams.get('heatmap-color');
       const paletteName = layer.gradientName ??
-        COLOR_OPTIONS.find(([key]) => key === color)?.[1].replace(/^\S+\s*/, '') ?? color;
-      return `${layer.name.replace(/^\S+\s*/, '')} ${paletteName}`;
+        COLOR_OPTIONS.find(([key]) => key === color)?.[1] ?? color;
+      return `${layer.name.replace(/^\u{e0020}+/u, '')} ${paletteName}`;
     });
     const date = new Date().toISOString().slice(0, 10);
     const getSuggestedTitle = (zoom) => `${names.join(' + ')} Z${zoom} ${date}`;
