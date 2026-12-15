@@ -114,17 +114,17 @@ test('custom defaults use the exact requested piecewise linear curves', () => {
   assert.equal(samples.length, 256);
   for (const sample of samples) {
     const x = sample.intensity;
-    close(sample.hue, 180 + 90 * x / 255);
+    close(sample.hue, 60 - 60 * x / 255);
     close(sample.saturation, x < 50 ? 75 + x / 2 : 100);
-    close(sample.lightness, 50 + 50 * x / 255);
+    close(sample.lightness, x <= 128 ? 50 : 50 - 25 * (x - 128) / 127);
     const knots = [[0, 0], [2, 25], [7, 50], [23, 75], [80, 100], [255, 100]];
     const segment = knots.findIndex(([end]) => end >= x);
     const [x1, y1] = knots[segment];
     const [x0, y0] = knots[Math.max(0, segment - 1)];
     close(sample.opacity, x === 0 ? 0 : y0 + (y1 - y0) * (x - x0) / (x1 - x0));
   }
-  assert.equal(samples[0].hex, '20dfdf00');
-  assert.equal(samples.at(-1).hex, 'ffffffff');
+  assert.equal(samples[0].hex, 'dfdf2000');
+  assert.equal(samples.at(-1).hex, '800000ff');
   for (const [intensity, opacity] of controls.opacity) close(samples[intensity].opacity, opacity);
   const ramp = samples.map(({ hex }) => hex).join('');
   assert.match(ramp, /^[0-9a-f]{2048}$/);
