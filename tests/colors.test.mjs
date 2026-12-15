@@ -225,7 +225,8 @@ test('every named palette matches its tile URL; custom gradients are not filtere
   assert.ok(custom.template.endsWith('#strava-gradient=12345600-abcdefff'));
   assert.ok(rules.every(([, selector]) => !custom.template.includes(selector)));
   const [unauthenticated] = getLayerConfigs(presets, false, '0.14.0');
-  assert.equal(new URL(unauthenticated.template).searchParams.get('heatmap-color'), presets[0].color);
+  assert.equal(new URL(unauthenticated.template).searchParams.get('heatmap-color'), null);
+  assert.match(unauthenticated.template, /\/heatmap-fallback\.png\?/);
   assert.doesNotMatch(unauthenticated.template, /\/(?:globalheat|weeklyheat)\//);
 });
 
