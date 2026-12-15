@@ -118,7 +118,9 @@ test('storage, color migration and reset preserve the intended heatmap period', 
   assert.deepEqual(await getLayerPresets(), [globalLayer, weeklyLayer]);
   assert.equal(await migrateLayerPresets(), false);
   assert.equal(await resetLayerPresets(), false);
-  await resetLayerPresets(true);
+  assert.deepEqual(await getLayerPresets(), [globalLayer, weeklyLayer]);
+  delete state.layers;
+  assert.equal(await resetLayerPresets(), true);
   assert.equal((await getLayerPresets()).length, 5);
   assert.ok((await getLayerPresets()).every((layer) => layer.period === undefined));
 });
