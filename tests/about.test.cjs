@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(
   path.resolve(__dirname, '..', 'src', 'about', 'index.js'), 'utf8'
-).replace("import { getExtensionName } from '../extension.js';", '');
+).replace("import { getDocUrl, getExtensionName } from '../extension.js';", '');
 
 function createElement(tagName) {
   return {
@@ -37,6 +37,8 @@ for (const [reason, expected] of [
     const version = '<img src=x onerror=alert(1)>';
     let onReady;
     vm.runInNewContext(source, {
+      getDocUrl: (file) =>
+        `https://github.com/tjasz/strava-heatmap-extension/blob/v${version}/${file}`,
       getExtensionName: () => 'Strava Heatmap',
       browser: { runtime: { getManifest: () => ({ version }) } },
       navigator: { userAgent: 'Firefox' },
