@@ -518,6 +518,7 @@ for (const renderer of ['leaflet', 'google']) {
     f.authChanged(false);
     f.list.children.slice().forEach((item) => item.remove());
     f.observe();
+    f.runTimeouts(250);
     assert.equal(f.row(0).button.attributes['aria-keyshortcuts'], 'V');
     assert.equal(f.row(1).button.attributes['aria-keyshortcuts'], undefined);
     assert.equal(f.row(0).button.attributes['aria-pressed'], 'false');
@@ -582,6 +583,7 @@ for (const renderer of ['leaflet', 'google']) {
     const list = f.list;
     heading.remove();
     f.observe();
+    f.runTimeouts(250);
     assert.equal(f.routeDiscoveryList.nextElementSibling.textContent, 'Strava Heatmap');
     assert.equal(f.list, list, 'removing the heading must not replace the list');
     f.routeDiscoveryList.nextElementSibling.remove();
@@ -589,10 +591,12 @@ for (const renderer of ['leaflet', 'google']) {
     f.routeDiscoveryHeading.remove();
     f.routeDiscoveryList.remove();
     f.observe();
+    f.runTimeouts(250);
     assert.equal(f.list, undefined, 'wait for Route Discovery to remount');
     f.body.insertBefore(f.routeDiscoveryHeading, f.followingSection);
     f.body.insertBefore(f.routeDiscoveryList, f.followingSection);
     f.observe();
+    f.runTimeouts(250);
     assert.equal(f.routeDiscoveryList.nextElementSibling.textContent, 'Strava Heatmap');
     assert.equal(f.list.children.length, 3);
     assert.equal(f.row(0).input.value, '25');
@@ -932,6 +936,7 @@ for (const renderer of ['leaflet', 'google']) {
     }
     f.list.children.slice().forEach((item) => item.remove());
     f.observe();
+    f.runTimeouts(250);
     assert.equal(f.list.children.length, 2);
     assert.equal(f.row(1).input.value, '25');
     f.row(0).button.handlers.click();
