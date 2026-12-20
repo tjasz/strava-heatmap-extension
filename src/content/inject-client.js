@@ -64,6 +64,12 @@
       script.onerror = () =>
         console.warn('[StravaHeatmapExt] Failed to inject client script', path);
 
+      browser.runtime.onMessage.addListener((message) => {
+        if (message.type !== 'visibleHeatmaps') return;
+        script.dispatchEvent(new Event('requestVisibleHeatmaps'));
+        return Promise.resolve(script.dataset.visibleHeatmaps?.split(','));
+      });
+
       // Inject the script as early as possible
       (document.head || document.documentElement).append(script);
     } catch (e) {

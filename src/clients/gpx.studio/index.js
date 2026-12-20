@@ -79,7 +79,10 @@ function getSavedVisibility() {
   }
 }
 
+// Keep each tab's selection independent of changes in other gpx.studio tabs.
+let tabVisibility = {};
 function saveVisibility(visible) {
+  Object.assign(tabVisibility, visible);
   try {
     localStorage.setItem(
       storageKeyVisible,
@@ -95,14 +98,14 @@ async function applyOverlays(layerPresets, authenticated, version) {
 
   if (window.gpxstudio.version === 2) {
     const layerConfigs = getLayerConfigs(layerPresets, authenticated, version, true);
-    const saved = getSavedVisibility();
+    tabVisibility = getSavedVisibility();
     window.gpxstudio.setOverlays(
       'Strava Heatmap',
       layerConfigs.map((config, index) => ({
         id: config.id,
         name: config.name,
         style: getOverlayStyle(config, layerPresets[index].color, authenticated),
-        visible: saved[config.id],
+        visible: tabVisibility[config.id],
       }))
     );
     console.log('[StravaHeatmapExt] Successfully applied overlays to gpx.studio (API v2)');
@@ -162,6 +165,11 @@ async function main() {
     // Remember the overlays the user shows or hides
     if (window.gpxstudio.version === 2) {
       window.gpxstudio.onVisibilityChange('Strava Heatmap', saveVisibility);
+      script.addEventListener('requestVisibleHeatmaps', () => {
+        script.dataset.visibleHeatmaps = Object.keys(tabVisibility)
+          .filter((id) => tabVisibility[id])
+          .join(',');
+      });
     }
 
     // Listen for authentication status changes

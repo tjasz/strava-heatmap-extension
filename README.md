@@ -56,6 +56,8 @@ To enable the Strava Heatmap in the iD editor:
 5. After logging in, use the extension icon to configure heatmap layers: choose activity type and color, and manage layer order or deletion.
 6. In the editor, press Shift + Q to toggle all overlays (including the heatmap), Shift + H to toggle only the heatmap, and Shift + W to toggle data visibility.
 
+Right-click the extension icon and choose Open in Strava to open the Global Heatmap in a new tab. In iD and gpx.studio, the link uses the map location and scale from the address bar when available. Each selected heatmap opens in its own tab with its activity and color. For Blue-Red, Strava uses its default color.
+
 ### Strava Slide (iD)
 
 https://github.com/user-attachments/assets/0b53814f-94b8-4ed1-9380-0b048f3b9e37

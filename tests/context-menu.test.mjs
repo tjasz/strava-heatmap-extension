@@ -26,6 +26,7 @@ test('the icon menu has About, Help, then the Strava account items', async (t) =
   const { browser, menu, errors } = await setup(t);
   await menu.createContextMenu();
   assert.deepEqual(visibleItems(browser), [
+    'openStrava: Open in Strava',
     'about: About this Extension',
     'help: Help',
     '---',
@@ -47,11 +48,11 @@ test('building the menu twice at once creates no duplicate items (#50)', async (
   // onStartup and onInstalled (Chrome update) fire together
   await Promise.all([menu.createContextMenu(), menu.createContextMenu()]);
   assert.deepEqual(errors, []);
-  assert.equal(browser.contextMenus.items.length, 5);
+  assert.equal(browser.contextMenus.items.length, 6);
 
   await menu.createContextMenu();
   assert.deepEqual(errors, []);
-  assert.equal(browser.contextMenus.items.length, 5);
+  assert.equal(browser.contextMenus.items.length, 6);
 });
 
 test('the account items follow the login status', async (t) => {
@@ -99,4 +100,51 @@ test('an unknown item is ignored with a warning', async (t) => {
   await menu.onContextMenuClicked({ menuItemId: 'nothing' }, { id: 7 });
   assert.equal(warnings.mock.callCount(), 1);
   assert.deepEqual(browser.tabs.created, []);
+});
+
+test('Open in Strava shares only the map view and matches the editor scale', async (t) => {
+  const { browser, menu } = await setup(t);
+  const base = 'https://www.strava.com/maps/global-heatmap';
+  for (const [url, hash] of [
+    ['https://www.openstreetmap.org/edit?way=123#map=18/-12.3/104.5&overlays=x', '#17/-12.3/104.5'],
+    ['https://gpx.studio/app?state=private#12.5/51/-4', '#12.5/51/-4'],
+    ['https://dev.gpx.studio/fr/app#10/0/0', '#10/0/0'],
+    ['https://gpx.studio/app#10//0', ''],
+    ['https://www.openstreetmap.org/edit#map=10/91/0', ''],
+    ['https://example.org/#10/30/40', ''],
+    [undefined, ''],
+  ]) {
+    await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, { url });
+    assert.deepEqual(browser.tabs.created.at(-1), { url: base + hash });
+  }
+});
+
+test('Open in Strava keeps selected iD activities and palettes in preset order', async (t) => {
+  const { browser, menu } = await setup(t, {
+    storage: { layers: 'ride:purple;run:sunset;sport_Hike:highcontrast' },
+  });
+  const url = 'https://www.openstreetmap.org/edit#map=17/41/-74&overlays=strava-heatmap-sport_Hike%2Cother%2Cstrava-heatmap-ride';
+  await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, { url });
+  const base = 'https://www.strava.com/maps/global-heatmap';
+  assert.deepEqual(browser.tabs.created, [
+    { url: base + '?sport=RideLike&gColor=purple#16/41/-74', active: true },
+    { url: base + '?sport=Hike&gColor=highcontrast#16/41/-74', active: false },
+  ]);
+});
+
+test('Open in Strava uses the current gpx.studio tab and falls back for Blue-Red', async (t) => {
+  const { browser, menu } = await setup(t, {
+    storage: { layers: 'all:orange;run:bluered' },
+  });
+  browser.tabs.sendMessage = async (id, message) => {
+    assert.equal(id, 8);
+    assert.equal(message.type, 'visibleHeatmaps');
+    return ['strava-heatmap-run'];
+  };
+  await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, {
+    id: 8, url: 'https://gpx.studio/app#14/1/2',
+  });
+  assert.deepEqual(browser.tabs.created, [
+    { url: 'https://www.strava.com/maps/global-heatmap?sport=RunLike#14/1/2', active: true },
+  ]);
 });

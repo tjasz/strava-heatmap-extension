@@ -7,6 +7,7 @@
 - [iD] Follow Heatmap matches the toolbar button colors, and the Heatmap icon stays visible in dark mode.
 - [iD] Follow Heatmap stays available after applying changes in the layer editor.
 - [iD] Slide (Shift + S), Heatmap (4) and Continue along heatmap (Shift + A) share a Follow Heatmap toolbar group. With no heatmap enabled, the control stays hidden and reserves its space so the toolbar stays put. The dropdown grays out unchecked activities. Hiding the heatmap with Shift + H or Shift + Q dims the swatch and keeps the selection usable. It remembers your choice across sessions. Slide starts without a separate activity prompt. Dragging a point follows the chosen activity while its overlay remains checked.
+- Right-click the extension icon and choose Open in Strava to see the current iD or gpx.studio map location on the Global Heatmap. Each selected activity opens in its own tab with its color where supported.
 - [iD] If moving a junction makes the line double back, Slide retries with that junction in its original position (#43).
 - [iD] Slide reports how many protected nodes it kept in place, even when the result has no sharp bends (#43).
 - [iD] Slide treats nodes tagged only with created_by (for example created_by=JOSM) as untagged: they can move and be cleaned up instead of staying fixed. iD drops that tag on upload anyway.

@@ -30,6 +30,12 @@ async function main() {
     await applyImagery(context, layerPresets, authenticated, version);
 
     await setupOverlaysListeners(context);
+    script.addEventListener('requestVisibleHeatmaps', () => {
+      script.dataset.visibleHeatmaps = context.background().overlayLayerSources()
+        .map((source) => source.id)
+        .filter((id) => id.startsWith('strava-heatmap-'))
+        .join(',');
+    });
 
     setupShortcutsHelp(context);
     const ensureNotice = setupHeatmapNotice(context, () => authenticated);
