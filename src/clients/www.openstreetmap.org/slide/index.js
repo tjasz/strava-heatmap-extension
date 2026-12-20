@@ -4,7 +4,7 @@
  * This module is the only one that talks to the editor. Its responsibilities:
  *   * register Slide in iD's context menu and on Shift+S, and drawing along
  *     the heatmap (draw.js) as a toolbar button (4) and on Shift+A,
- *   * show the progress / heatmap-chooser dialog,
+ *   * show the Slide progress dialog,
  *   * run the pipeline: tiles.js (download) → png.js (decode, via tiles.js) →
  *     algorithm.js (fit the line to the heatmap) → action.js (graph edit), and
  *   * guard against races: the user editing while Slide runs, and iD
@@ -15,6 +15,7 @@
  * context.perform(), context.keybinding() and so on. We only use that public
  * surface, so nothing here depends on iD's internals.
  */
+import { configuredHeatmaps } from '../imagery.js';
 import { createHeatmapRaster, SLIDE_DEFAULTS, slideLineTwice } from './algorithm.js';
 import {
   cleanSlideResult,
@@ -92,11 +93,109 @@ async function installIcon() {
   document.body.append(sprite);
 }
 
-// Modal dialog with a progress bar. When several Strava heatmap overlays are
-// enabled, the user first picks which activity to follow (chooseSource());
-// with exactly one overlay that step is skipped. Returns small controls for
-// the caller: chooseSource(), update(text, value) and close().
-function showProgress(context, controller, sources) {
+function activityName(source) {
+  return source.name().replace(/^.*?Strava Heatmap /, '');
+}
+
+// Store the activity ID so reordering layers or changing colors keeps the choice.
+export function createActivityPicker(onChange = () => {}) {
+  const key = 'strava-heatmap-activity';
+  let preferred;
+  try {
+    preferred = localStorage.getItem(key);
+  } catch {
+    // Storage may be blocked. Keep the choice for this editor session.
+  }
+  const selected = (sources) => sources.find((item) => item.id === preferred) ?? sources[0];
+  // iD binds data to every .toolbar-item, so keep our group outside that registry.
+  const toolbarGroup = document.createElement('div');
+  toolbarGroup.className = 'strava-activity-group';
+  const caption = document.createElement('label');
+  caption.className = 'strava-activity-caption';
+  caption.htmlFor = 'strava-activity-picker';
+  caption.textContent = 'Follow Heatmap';
+  const control = document.createElement('div');
+  control.className = 'strava-activity-control';
+  const swatch = document.createElement('span');
+  swatch.className = 'strava-heatmap-swatch';
+  swatch.setAttribute('aria-hidden', 'true');
+  const select = document.createElement('select');
+  select.id = 'strava-activity-picker';
+  select.className = 'strava-activity-picker';
+  const label = 'Choose the activity for Slide (Shift + S), Heatmap (4) and Continue along heatmap (Shift + A).';
+  select.setAttribute('aria-label', 'Follow Heatmap');
+  let enabled = [];
+  let palette;
+  function showSwatch(source) {
+    const next = source?.stravaSwatch ?? 'none';
+    if (palette === next) return;
+    palette = next;
+    swatch.style.backgroundImage = next;
+  }
+  let keyboard = false;
+  select.addEventListener('pointerdown', () => { keyboard = false; });
+  select.addEventListener('keydown', (event) => {
+    event.stopPropagation();
+    keyboard = true;
+    if (event.key === 'Escape' || event.key === 'Enter') select.blur();
+  });
+  select.addEventListener('change', () => {
+    preferred = select.value;
+    showSwatch(selected(enabled));
+    onChange();
+    try {
+      localStorage.setItem(key, preferred);
+    } catch {
+      // The in-memory selection still works.
+    }
+    if (!keyboard) select.blur();
+  });
+
+  let previous;
+  function update(group, sources, drawingSource, configured = sources) {
+    enabled = sources;
+    const current = drawingSource ?? selected(sources);
+    if (toolbarGroup.previousElementSibling !== group) {
+      // iD's ui.restart() removes every descendant individually, including
+      // the options even when only a layer's color changed.
+      control.append(swatch, select);
+      toolbarGroup.append(control, caption);
+      group.after(toolbarGroup);
+      previous = undefined;
+    }
+    // Reserve the same toolbar space even with no enabled heatmap.
+    toolbarGroup.style.visibility = sources.length ? 'visible' : 'hidden';
+    showSwatch(current);
+    // Map redraws can happen while the native menu is open.
+    const items = drawingSource ? [drawingSource] : configured;
+    const active = new Set(sources.map((source) => source.id));
+    const ids = items.map(({ id }) => active.has(id) ? id : '-' + id).join(',');
+    if (ids !== previous) {
+      previous = ids;
+      select.textContent = '';
+      for (const item of items) {
+        const option = document.createElement('option');
+        option.value = item.id;
+        option.disabled = !active.has(item.id);
+        option.textContent = activityName(item);
+        select.append(option);
+      }
+    }
+    const value = current?.id ?? '';
+    if (select.value !== value) select.value = value;
+    select.disabled = !current || items.length < 2;
+    let hint = label;
+    if (drawingSource) hint = 'Finish or cancel drawing to change activity.';
+    else if (!current) hint = 'Open Background settings (B) to enable a Strava heatmap under Overlays.';
+    else if (items.length > sources.length)
+      hint += ' Press B and select additional activities under Overlays.';
+    control.title = current ? `${activityName(current)}. ${hint}` : hint;
+    select.setAttribute('aria-description', hint);
+  }
+  return { selected, update };
+}
+
+function showProgress(context, controller, source) {
   const dialog = document.createElement('dialog');
   dialog.className = 'strava-slide-dialog';
   const header = document.createElement('header');
@@ -104,7 +203,7 @@ function showProgress(context, controller, sources) {
   icon.src = new URL('../../../../icons/icon-128.png', import.meta.url);
   icon.alt = '';
   const heading = document.createElement('h3');
-  heading.textContent = 'Strava Slide';
+  heading.textContent = 'Strava Slide · ' + activityName(source);
   heading.tabIndex = -1;
   header.append(icon, heading);
   const status = document.createElement('p');
@@ -137,50 +236,7 @@ function showProgress(context, controller, sources) {
   dialog.showModal();
   // Not on Cancel, the first button: Enter would cancel.
   heading.focus();
-  const chooseSource = () =>
-    sources.length === 1
-      ? Promise.resolve(sources[0])
-      : new Promise((resolve, reject) => {
-          status.textContent = 'Choose the activity heatmap to follow:';
-          progress.hidden = true;
-          const select = document.createElement('select');
-          select.setAttribute('aria-label', 'Heatmap activity');
-          sources.forEach((source, index) => {
-            const option = document.createElement('option');
-            option.value = index;
-            option.textContent = source.name();
-            select.append(option);
-          });
-          const start = document.createElement('button');
-          start.type = 'button';
-          start.textContent = 'Slide';
-          start.className = 'strava-slide-start';
-          dialog.insertBefore(select, buttons);
-          buttons.append(start);
-          // Enter in the closed dropdown starts Slide; in the open one it picks.
-          select.addEventListener('keydown', (event) => {
-            if (event.key !== 'Enter' || !CSS.supports('selector(:open)')) return;
-            if (select.matches(':open')) return;
-            event.preventDefault();
-            start.click();
-          });
-          select.focus();
-          const abort = () => reject(new DOMException('Slide cancelled.', 'AbortError'));
-          controller.signal.addEventListener('abort', abort, { once: true });
-          start.addEventListener(
-            'click',
-            () => {
-              controller.signal.removeEventListener('abort', abort);
-              select.remove();
-              start.remove();
-              progress.hidden = false;
-              resolve(sources[Number(select.value)]);
-            },
-            { once: true }
-          );
-        });
   return {
-    chooseSource,
     update(text, value) {
       status.textContent = text;
       progress.value = value;
@@ -192,9 +248,6 @@ function showProgress(context, controller, sources) {
   };
 }
 
-// Called once by the extension after iD has booted. `isAuthenticated` reports
-// the Strava login state of the extension (the tile requests would come back
-// 401 without it).
 // Download the OSM data Slide needs, if iD has not loaded it yet: around every
 // point of the line (what it connects to) and SLIDE_DEFAULTS.maxSearchRadiusMeters
 // beyond (the other roads and paths whose heat is ignored). iD shows a whole
@@ -244,6 +297,7 @@ export async function setupSlide(
 ) {
   await installIcon();
   let busy = false;
+  const picker = createActivityPicker(showHeatmapButton);
   const shortcut = window.iD.uiCmd('⇧S');
   const drawShortcut = '4';
   const continueShortcut = window.iD.uiCmd('⇧A');
@@ -261,12 +315,11 @@ export async function setupSlide(
       if (!(await ensureNotice())) return;
       if (operation.disabled()) return;
       const controller = new AbortController();
-      const sources = heatmapSources();
+      const source = picker.selected(heatmapSources());
       busy = true;
       let progress;
       try {
-        progress = showProgress(context, controller, sources);
-        const source = await progress.chooseSource();
+        progress = showProgress(context, controller, source);
         // Only shown when iD has not loaded all the data yet.
         await loadOsmData(
           context,
@@ -454,17 +507,14 @@ export async function setupSlide(
       if (context.inIntro() || !context.editable())
         return 'Slide is unavailable outside normal editing mode.';
       if (!isAuthenticated()) return 'Log into Strava using the extension first.';
-      const sources = heatmapSources();
-      if (!sources.length) return 'Enable a Strava heatmap overlay first.';
-      for (const source of sources) {
-        try {
-          slideTileURL(source, 0, 0, 15);
-        } catch (error) {
-          return error.message;
-        }
-        if (source.offset?.().some((value) => value !== 0))
-          return 'Reset the heatmap imagery offset before sliding.';
+      const source = picker.selected(heatmapSources());
+      if (!source) return 'Press B and enable a Strava heatmap under Overlays.';
+      try {
+        slideTileURL(source, 0, 0, 15);
+      } catch (error) {
+        return error.message;
       }
+      if (hasOffset(source)) return 'Reset the heatmap imagery offset before sliding.';
       if (selection.nodes.length > 1000)
         return 'Select a shorter section (at most 1000 points).';
       if (isStructure(selection.way)) return 'Slide does not move bridges or tunnels.';
@@ -482,7 +532,7 @@ export async function setupSlide(
 
   // The extension registers each Strava overlay as a background layer whose id
   // starts with "strava-heatmap-"; those are the candidate heatmap sources, and
-  // the user picks one in the dialog when several are enabled.
+  // the toolbar selection applies to all three heatmap operations.
   function heatmapSources() {
     return context
       .background()
@@ -599,6 +649,9 @@ export async function setupSlide(
             .scrollContainer(context.container().select('.top-toolbar'))
         );
     }
+    const enabled = heatmapSources();
+    picker.update(group.closest('.old-modes'), enabled, context.mode()?.heatmapSource,
+      configuredHeatmaps.length ? configuredHeatmaps : enabled);
     const active = context.mode()?.button === 'heatmap';
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
@@ -635,10 +688,20 @@ export async function setupSlide(
   function drawUnavailable() {
     if (!isAuthenticated()) return 'Log into Strava using the extension first.';
     const sources = heatmapSources();
-    if (!sources.length) return 'Enable a Strava heatmap overlay first.';
-    if (sources[0].offset?.().some((value) => value !== 0))
+    if (!sources.length) return 'Press B and enable a Strava heatmap under Overlays.';
+    if (hasOffset(picker.selected(sources)))
       return 'Reset the heatmap imagery offset before drawing along it.';
     return false;
+  }
+
+  function hasOffset(source) {
+    return source.offset?.().some((value) => value !== 0);
+  }
+
+  async function drawOptions() {
+    if (busy || !(await ensureNotice())) return;
+    if (busy || drawUnavailable()) return;
+    return { source: picker.selected(heatmapSources()), notify: (message) => flash(message) };
   }
 
   async function drawAlongHeatmap() {
@@ -657,14 +720,10 @@ export async function setupSlide(
     // Like iD's Line button, which does not continue a selected line either.
     const reason = drawUnavailable();
     if (reason) return flash(reason, true);
-    if (!(await ensureNotice())) return;
-    context.enter(modeSlideAdd(context, drawOptions()));
+    const options = await drawOptions();
+    if (options && context.mode() === mode && context.editable() && !context.inIntro())
+      context.enter(modeSlideAdd(context, options));
   }
-
-  const drawOptions = () => ({
-    source: heatmapSources()[0],
-    notify: (message) => flash(message),
-  });
 
   // The line to continue from the selected end point, as iD's Continue
   // finds it: one vertex, and optionally the line, when it ends several.
@@ -691,11 +750,11 @@ export async function setupSlide(
   function createContinueOperation(ids) {
     const operation = async () => {
       if (operation.disabled()) return;
-      if (!(await ensureNotice())) return;
-      if (operation.disabled()) return;
+      const options = await drawOptions();
+      if (!options || !operation.available() || operation.disabled()) return;
       const [{ way, prefix }] = continueCandidates(ids);
       context.enter(
-        modeSlideDraw(context, { ...drawOptions(), wayID: way.id, isNew: false, prefix })
+        modeSlideDraw(context, { ...options, wayID: way.id, isNew: false, prefix })
       );
     };
     operation.id = 'continue-heatmap';
@@ -770,9 +829,9 @@ export async function setupSlide(
       enter(next);
       const node = nodeID && context.hasEntity(nodeID);
       const moved = node && before.hasEntity(nodeID)?.loc.join() !== node.loc.join();
-      if (moved && !context.inIntro() && !drawUnavailable())
+      if (moved && !context.inIntro() && isAuthenticated())
         reslideAfterDrag(context, nodeID, {
-          source: heatmapSources()[0],
+          sources: heatmapSources().filter((source) => !hasOffset(source)),
           notify: (message) => flash(message, true),
         });
       return;

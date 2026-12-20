@@ -63,11 +63,11 @@ https://github.com/user-attachments/assets/0b53814f-94b8-4ed1-9380-0b048f3b9e37
 With a Strava Heatmap overlay switched on and the extension signed in, an existing line can be snapped to the closest trace of that heatmap. Inspired by [Paul Mach's Slide](https://github.com/paulmach/slide/) and [Strava's iD integration](https://github.com/strava/iD).
 
 1. Log into Strava with the extension and enable a Strava heatmap overlay.
+   Use Follow Heatmap in the toolbar to choose the activity for Slide, Heatmap (4) and Continue along heatmap (Shift + A). To use a grayed-out activity, press B and check it under Overlays. iD remembers your choice across sessions. If you uncheck it, the first checked layer is used. Shift + H and Shift + Q can hide the heatmap without changing your selection. The palette swatch dims while the heatmap is hidden.
 2. Draw a rough line along the trail, or select an existing line. It can start and end on other roads or paths: the line is traced into those junctions.
 3. Press **Shift + S** (also right after drawing), or right-click the selected line and choose **Slide**.
    To slide only part of a way, select two or more of its points instead.
-4. If several Strava overlays are enabled, choose the activity to follow.
-5. Review the result before saving. Use iD's normal **Undo** to restore the original line.
+4. Review the result before saving. Use iD's normal **Undo** to restore the original line.
 
 What Slide changes:
 
@@ -102,7 +102,7 @@ To extend an existing line along the heatmap, select its end point, then press *
 
 Each click is one Undo step. Until you reload the page, dragging a point of a line you drew this way slides the line again on both sides of it, in the same Undo step. Lines already on the map are only changed by Slide (**Shift + S**).
 
-If several Strava overlays are enabled, the first one in the list is followed.
+With several overlays enabled, check Follow Heatmap before starting or continuing a line. Finish or cancel drawing to change it. Keep that overlay checked for automatic adjustments when dragging points.
 
 The extension's shortcuts are also listed in iD's keyboard shortcuts panel (**?**).
 

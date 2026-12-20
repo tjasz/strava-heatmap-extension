@@ -32,7 +32,7 @@ const ANNOTATION = 'Continued a line along the Strava heatmap.';
 // are what was slid, so a drag slides again up to the next ones.
 const clickPoints = new Set();
 // Lines drawn here: only those slide again after a drag.
-const drawnWays = new Set();
+const drawnWays = new Map();
 
 // Decoded heatmap tiles, kept between clicks and lines (see loadSlideTiles).
 const keptTiles = new Map();
@@ -211,7 +211,7 @@ function isAnchor(graph, way, id) {
 // drawn along the heatmap through it, slide the sections from the previous to the next anchor again,
 // with the dragged point fixed, in the same undo step. Lines already on the
 // map are left alone: they change only with Shift+S.
-export async function reslideAfterDrag(context, nodeID, { source, notify }) {
+export async function reslideAfterDrag(context, nodeID, { sources, notify }) {
   const graph = context.graph();
   const node = graph.hasEntity(nodeID);
   if (!node) return;
@@ -230,6 +230,9 @@ export async function reslideAfterDrag(context, nodeID, { source, notify }) {
   let next = graph;
   try {
     for (const way of ways) {
+      // A shared point can join lines drawn with different activities.
+      const source = sources.find((item) => item.id === drawnWays.get(way.id));
+      if (!source) continue;
       const k = way.nodes.indexOf(nodeID);
       let before = k - 1;
       while (before > 0 && !isAnchor(graph, way, way.nodes[before])) before--;
@@ -271,7 +274,7 @@ const NO_HEAT =
 // the click no line starts.
 export function modeSlideAdd(context, { source, notify }) {
   const iD = window.iD;
-  const mode = { id: 'add-line', button: 'heatmap', stravaSlide: true };
+  const mode = { id: 'add-line', button: 'heatmap', stravaSlide: true, heatmapSource: source };
   const controller = new AbortController();
   let starting = false;
   function start(...actions) {
@@ -342,7 +345,8 @@ export function modeSlideDraw(context, { wayID, isNew, prefix, source, notify })
   const iD = window.iD;
   const mode = { id: 'draw-line', button: 'heatmap', wayID, isContinuing: !isNew };
   mode.stravaSlide = true;
-  drawnWays.add(wayID);
+  mode.heatmapSource = source;
+  drawnWays.set(wayID, source.id);
   const startGraph = context.graph();
   const controller = new AbortController();
   const signal = controller.signal;

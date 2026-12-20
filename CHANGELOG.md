@@ -4,6 +4,8 @@
 
 ### `0.17.1` (2026-12-18)
 
+- [iD] Follow Heatmap stays available after applying changes in the layer editor.
+- [iD] Slide (Shift + S), Heatmap (4) and Continue along heatmap (Shift + A) share a Follow Heatmap toolbar group. With no heatmap enabled, the control stays hidden and reserves its space so the toolbar stays put. The dropdown grays out unchecked activities. Hiding the heatmap with Shift + H or Shift + Q dims the swatch and keeps the selection usable. It remembers your choice across sessions. Slide starts without a separate activity prompt. Dragging a point follows the chosen activity while its overlay remains checked.
 - [iD] If moving a junction makes the line double back, Slide retries with that junction in its original position (#43).
 - [iD] Slide reports how many protected nodes it kept in place, even when the result has no sharp bends (#43).
 - [iD] Slide checks for exaggerated switchbacks and tells you when it leaves an ambiguous bend as drawn (#43).
