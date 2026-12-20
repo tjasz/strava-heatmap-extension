@@ -50,12 +50,14 @@ Next: 0.17.0, with #55 (#54 closed). Branch `v0.17.0` started 2026-12-08 (versio
    - [x] User testing of the last changes: Shift + A / context menu, faint-trail snap, pending segment, mode switching: done 2026-12-15
    - [x] User testing of intersections: click onto an existing path (junction made, line follows the trail into it, the other way keeps its shape), cross a road between clicks (no node added; iD's crossing-ways warning and its Connect fix), start or end on an existing node, cross the line being drawn (no self-intersection check yet): done 2026-12-15. No beta.2 (user): tiles loaded ahead ship with the release on 2026-12-18
    - [x] Demo video for the drawing section of the README (the Slide video stays: Shift + S is unchanged): added 2026-12-14, new Heatmap line and continuing an existing one
-   - Later: a choice between several enabled heatmaps (the first is followed); self-intersection checks; clicks snapping onto a nearer other trail (20%); the pending segment shows the straight line, not the snapped route; drag re-slide forgotten on reload
+   - [x] 0.17.1: shared persistent activity dropdown for Slide, Heatmap and Continue along heatmap
+   - Later: self-intersection checks; clicks snapping onto a nearer other trail (20%); the pending segment shows the straight line, not the snapped route; drag re-slide forgotten on reload
 4. [ ] Slide: when a line is too long, slide the part in view, up to the 16 tiles, and say so
 5. [x] Tests for the popup, the icon menu and the overlay list: done 2026-12-11 (`tests/settings.test.mjs`, `context-menu.test.mjs`, `overlays.test.mjs`, on hand-made fakes in `tests/fakes.mjs`, no new dependency). Each test checked against a deliberate break of what it covers
 6. [x] Slide: rough new lines: closed 2026-12-11 (user), the drawing mode (item 3) covers new lines and Shift + S stays unchanged. Was: points off the trail block the sections on both sides; ignoring them draws wrong lines without a single-heat check
 7. [ ] gpx.studio: send the palette swatches as icons, if gpxstudio/gpx.studio#411 is accepted (a PR was offered)
 8. [ ] Personal heatmap (#53). tjasz suggested Weekly layers too (Premium, no athlete id needed, but coarse for OSM); answered 2026-12-08: Weekly layers left out for now (coarse for OSM), Personal layers after 0.17.0
+   - Group overlays by heatmap type when adding Personal Heatmaps. Remember collapsed groups and show their active layer counts.
 9. [ ] Ride with GPS (#58): overlays through their Browser Extension Map API, which they made for this extension. Same raster-dem + color-relief as gpx.studio; make the site opt-in so existing users get no permission prompt. After 0.17.0. William (Ride with GPS) wrote ~100 lines of support, code not found yet: ask Roman for the link
 10. [ ] Opacity slider per layer (#59), suggested by Roman: popup slider, `color-relief-opacity` on MapLibre sites, iD needs a way to match tiles to their layer in CSS
 
