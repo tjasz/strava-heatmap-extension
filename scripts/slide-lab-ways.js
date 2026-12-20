@@ -82,7 +82,8 @@ window.SLIDE_LAB_WAYS = [
   "name": "path",
   "tags": [
    "jump",
-   "wontfix"
+   "wontfix",
+   "fixed"
   ]
  },
  {
