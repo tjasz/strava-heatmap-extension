@@ -9,6 +9,7 @@
 - [iD] Slide (Shift + S), Heatmap (4) and Continue along heatmap (Shift + A) share a Follow Heatmap toolbar group. With no heatmap enabled, the control stays hidden and reserves its space so the toolbar stays put. The dropdown grays out unchecked activities. Hiding the heatmap with Shift + H or Shift + Q dims the swatch and keeps the selection usable. It remembers your choice across sessions. Slide starts without a separate activity prompt. Dragging a point follows the chosen activity while its overlay remains checked.
 - [iD] If moving a junction makes the line double back, Slide retries with that junction in its original position (#43).
 - [iD] Slide reports how many protected nodes it kept in place, even when the result has no sharp bends (#43).
+- [iD] Slide treats nodes tagged only with created_by (for example created_by=JOSM) as untagged: they can move and be cleaned up instead of staying fixed. iD drops that tag on upload anyway.
 - [iD] Slide checks for exaggerated switchbacks and tells you when it leaves an ambiguous bend as drawn (#43).
 - [iD] Slide lets points tagged only with `source` follow the heatmap while keeping their IDs and tags. It marks newly sharp bends at junctions and protected points for review (#43).
 - [iD] The Heatmap drawing button stays visible when disabled. Its tooltip explains how to enable drawing, including when to zoom in, show OSM data or enable a Strava heatmap overlay (#60)

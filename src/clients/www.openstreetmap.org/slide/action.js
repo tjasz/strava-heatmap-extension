@@ -64,6 +64,14 @@ export function getSlideSelection(graph, ids) {
   return { way, start, end, nodes };
 }
 
+// Tag keys that carry no meaning: iD itself drops created_by on upload, so a node
+// tagged only with it is treated as untagged.
+const IGNORED_TAG_KEYS = new Set(['created_by']);
+
+export function tagKeys(node) {
+  return Object.keys(node.tags).filter((key) => !IGNORED_TAG_KEYS.has(key));
+}
+
 // Bridges and tunnels are mapped to the structure, not to the heat.
 export function isStructure(way) {
   return ['bridge', 'tunnel'].some((key) => way.tags[key] && way.tags[key] !== 'no');
@@ -78,7 +86,7 @@ export function isStructure(way) {
 export function fixedIndices(graph, selection) {
   const last = selection.nodes.length - 1;
   return selection.nodes.flatMap((node, i) =>
-    Object.keys(node.tags).length ||
+    tagKeys(node).length ||
     graph.parentWays(node).length > 1 ||
     graph.parentRelations(node).length ||
     (i === 0 && selection.start > 0) ||
@@ -99,20 +107,20 @@ export function movableFixedIndices(graph, selection) {
   const last = selection.nodes.length - 1;
   const closed = selection.nodes[0].id === selection.nodes[last].id;
   return selection.nodes.flatMap((node, i) => {
-    if (Object.keys(node.tags).some((key) => key !== 'source') || graph.parentRelations(node).length)
+    if (tagKeys(node).some((key) => key !== 'source') || graph.parentRelations(node).length)
       return [];
     if ((i === 0 && selection.start > 0) || (i === last && selection.end < selection.way.nodes.length - 1))
       return [];
     if (closed && (i === 0 || i === last)) return [];
     const others = graph.parentWays(node).filter((way) => way.id !== selection.way.id);
-    if (!others.length) return i === 0 || i === last || 'source' in node.tags ? [i] : [];
+    if (!others.length) return i === 0 || i === last || tagKeys(node).includes('source') ? [i] : [];
     return others.every((way) => way.tags.highway && !isStructure(way)) ? [i] : [];
   });
 }
 
 export function protectedIndices(graph, selection) {
   return selection.nodes.flatMap((node, i) =>
-    Object.keys(node.tags).length ||
+    tagKeys(node).length ||
     graph.parentWays(node).length > 1 ||
     graph.parentRelations(node).length
       ? [i]
@@ -590,7 +598,7 @@ export function createSlideAction(before, selection, result, nodeFactory) {
       // Defensive recheck after the way stopped referencing the node: a tagged,
       // shared or relation-member vertex must never become collateral cleanup.
       if (
-        Object.keys(node.tags).length ||
+        tagKeys(node).length ||
         graph.parentWays(node).length ||
         graph.parentRelations(node).length
       ) {

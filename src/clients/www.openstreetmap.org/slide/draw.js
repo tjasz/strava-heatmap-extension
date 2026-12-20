@@ -23,7 +23,7 @@ import {
   longestDarkMeters,
   unproject,
 } from './algorithm.js';
-import { createSlideAction, getSlideSelection } from './action.js';
+import { createSlideAction, getSlideSelection, tagKeys } from './action.js';
 import { loadSlideTiles } from './tiles.js';
 
 const ANNOTATION = 'Continued a line along the Strava heatmap.';
@@ -202,7 +202,7 @@ function isAnchor(graph, way, id) {
     clickPoints.has(id) ||
     id === way.first() ||
     id === way.last() ||
-    Object.keys(node.tags).length > 0 ||
+    tagKeys(node).length > 0 ||
     graph.parentWays(node).length > 1
   );
 }
