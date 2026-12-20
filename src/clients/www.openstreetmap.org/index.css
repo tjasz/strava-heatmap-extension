@@ -232,7 +232,17 @@ body {
   padding: 0;
   vertical-align: middle;
   border-radius: 4px;
-  background: var(--bg-color-3, #ececec);
+  background: var(--bg-color, #fff);
+}
+
+@media (hover: hover) {
+  .top-toolbar .strava-activity-control:has(select:enabled:hover) {
+    background: var(--bg-color-3, #ececec);
+  }
+}
+
+.top-toolbar .strava-activity-control:has(select:open) {
+  background: var(--link-color);
 }
 
 .top-toolbar .strava-activity-control .strava-heatmap-swatch {
