@@ -14,59 +14,7 @@ import {
   movableFixedIndices,
 } from '../src/clients/www.openstreetmap.org/slide/action.js';
 
-class Node {
-  constructor(id, loc, tags = {}) {
-    Object.assign(this, { id, loc, tags, type: 'node' });
-  }
-  move(loc) {
-    return new Node(this.id, loc, this.tags);
-  }
-}
-class Way {
-  constructor(id, nodes, tags = {}) {
-    Object.assign(this, { id, nodes, tags, type: 'way' });
-  }
-  update({ nodes }) {
-    return new Way(this.id, nodes, this.tags);
-  }
-  isClosed() {
-    return this.nodes.length > 2 && this.nodes[0] === this.nodes[this.nodes.length - 1];
-  }
-  geometry() {
-    return this.isClosed() && this.tags.area === 'yes' ? 'area' : 'line';
-  }
-}
-class Graph {
-  constructor(entities, relations = {}) {
-    this.entities = entities;
-    this.relations = relations;
-  }
-  entity(id) {
-    return this.entities[id];
-  }
-  hasEntity(id) {
-    return this.entities[id];
-  }
-  replace(entity) {
-    return new Graph({ ...this.entities, [entity.id]: entity }, this.relations);
-  }
-  remove(entity) {
-    const entities = { ...this.entities };
-    delete entities[entity.id];
-    return new Graph(entities, this.relations);
-  }
-  parentWays(node) {
-    return Object.values(this.entities).filter(
-      (e) => e.type === 'way' && e.nodes.includes(node.id)
-    );
-  }
-  parentRelations(node) {
-    return this.relations[node.id] || [];
-  }
-  childNodes(way) {
-    return way.nodes.map((id) => this.entities[id]);
-  }
-}
+import { Node, Way, Graph } from './slide-graph.mjs';
 
 // Metres east/north of (0, 0) as [lon, lat].
 const at = (east, north) => [east / 111319.49, north / 110574];
