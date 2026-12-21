@@ -4,7 +4,7 @@
 
 ### `0.17.1` (2026-12-18)
 
-- [iD] The new Follow Heatmap toolbar group lets you choose which activity to follow when drawing, continuing or sliding ways. It remembers your choice across sessions.
+- [iD] The new Follow Heatmap toolbar group lets you choose which activity to follow when drawing, continuing or sliding ways. It remembers your choice across sessions and is disabled when iD editing is unavailable.
 - [iD] The Heatmap drawing button now explains why drawing is unavailable and how to enable it (#60).
 - [iD] Slide better handles junctions and switchbacks, flags suspicious bends and reports how many protected nodes stayed in place (#43).
 - [iD] Slide can now move nodes tagged only with `source` or `created_by`.

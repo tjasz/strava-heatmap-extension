@@ -72,6 +72,16 @@ test('the selected activity survives reloads and falls back while disabled', asy
   await select.dispatch('change');
   assert.equal(picker.selected([ride, run]), run);
   assert.equal(document.querySelector('.strava-heatmap-swatch').style.backgroundImage, 'blue');
+  const hint = 'Zoom in and make sure OSM data is visible.';
+  picker.update(modes, [ride, run], undefined, [ride, run], hint);
+  const control = document.querySelector('.strava-activity-control');
+  assert.equal(select.disabled, true);
+  assert.equal(control.title.endsWith(hint), true);
+  assert.equal(select.value, run.id);
+  picker.update(modes, [ride, run]);
+  assert.equal(select.disabled, false);
+  assert.equal(control.title.includes(hint), false);
+  assert.equal(select.value, run.id);
   const restored = createActivityPicker();
   assert.equal(restored.selected([ride]), ride);
   const refreshed = { ...run };

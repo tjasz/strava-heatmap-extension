@@ -152,7 +152,7 @@ export function createActivityPicker(onChange = () => {}) {
   });
 
   let previous;
-  function update(group, sources, drawingSource, configured = sources) {
+  function update(group, sources, drawingSource, configured = sources, editHint = '') {
     enabled = sources;
     const current = drawingSource ?? selected(sources);
     if (toolbarGroup.previousElementSibling !== group) {
@@ -183,9 +183,11 @@ export function createActivityPicker(onChange = () => {}) {
     }
     const value = current?.id ?? '';
     if (select.value !== value) select.value = value;
-    select.disabled = !current || items.length < 2;
+    control.style.opacity = editHint ? '0.5' : '';
+    select.disabled = Boolean(editHint) || !current || items.length < 2;
     let hint = label;
-    if (drawingSource) hint = 'Finish or cancel drawing to change activity.';
+    if (editHint) hint = editHint;
+    else if (drawingSource) hint = 'Finish or cancel drawing to change activity.';
     else if (!current) hint = 'Open Background settings (B) to enable a Strava heatmap under Overlays.';
     else if (items.length > sources.length)
       hint += ' Press B and select additional activities under Overlays.';
@@ -650,17 +652,16 @@ export async function setupSlide(
         );
     }
     const enabled = heatmapSources();
+    const editHint = context.editable() ? '' : 'Zoom in and make sure OSM data is visible.';
     picker.update(group.closest('.old-modes'), enabled, context.mode()?.heatmapSource,
-      configuredHeatmaps.length ? configuredHeatmaps : enabled);
+      configuredHeatmaps.length ? configuredHeatmaps : enabled, editHint);
     const active = context.mode()?.button === 'heatmap';
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
     // Keep this tool discoverable when its prerequisite is missing, and say
     // what to do in its tooltip. Like iD's other drawing buttons, it is also
     // unavailable while OSM data is hidden.
-    const unavailable = !context.editable()
-      ? 'Zoom in and make sure OSM data is visible.'
-      : drawUnavailable();
+    const unavailable = editHint || drawUnavailable();
     const disabled = Boolean(unavailable);
     button.classList.toggle('disabled', disabled);
     button.setAttribute('aria-disabled', String(disabled));
