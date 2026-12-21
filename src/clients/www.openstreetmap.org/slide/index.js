@@ -183,7 +183,7 @@ export function createActivityPicker(onChange = () => {}) {
     }
     const value = current?.id ?? '';
     if (select.value !== value) select.value = value;
-    control.style.opacity = editHint ? '0.5' : '';
+    control.classList.toggle('disabled', Boolean(editHint));
     select.disabled = Boolean(editHint) || !current || items.length < 2;
     let hint = label;
     if (editHint) hint = editHint;

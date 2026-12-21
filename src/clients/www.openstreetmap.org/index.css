@@ -235,6 +235,16 @@ body {
   background: var(--bg-color, #fff);
 }
 
+.top-toolbar .strava-activity-control.disabled {
+  background: var(--transparent-button-color, #fff4);
+  color: var(--transparent-text-emphasis-color, #0007);
+  cursor: not-allowed;
+}
+
+.top-toolbar .strava-activity-control.disabled .strava-heatmap-swatch {
+  opacity: 0.4;
+}
+
 @media (hover: hover) {
   .top-toolbar .strava-activity-control:has(select:enabled:hover) {
     background: var(--bg-color-3, #ececec);
