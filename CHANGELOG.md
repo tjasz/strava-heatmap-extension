@@ -2,7 +2,7 @@
 
 ## Versions
 
-### `0.17.1` (2026-12-18)
+### `0.17.1` (2026-12-21)
 
 - [iD] The new Follow Heatmap toolbar group lets you choose which activity to follow when drawing, continuing or sliding ways. It remembers your choice across sessions and is disabled when iD editing is unavailable.
 - [iD] The Heatmap drawing button now explains why drawing is unavailable and how to enable it (#60).
