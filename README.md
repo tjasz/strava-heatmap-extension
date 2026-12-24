@@ -207,7 +207,8 @@ the map position and scale come from the address bar.
 Each selected layer opens in its own tab with its activity and Global, Weekly or
 Personal heatmap type. Supported colors are preserved; dark variants use the base
 color, and Blue-Red and custom gradients use Strava's default. Weekly heatmaps use
-Strava's fixed palette. Personal date and privacy filters are not copied.
+Strava's fixed palette. Personal layers preserve whether areas hidden to others
+are included; other personal date and privacy filters are not copied.
 Strava's login and subscription requirements still apply.
 
 ### Strava Slide (iD)

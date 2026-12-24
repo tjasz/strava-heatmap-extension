@@ -237,6 +237,27 @@ test('CalTopo with no enabled layers opens just the current view', async (t) => 
   ]);
 });
 
+test('Personal links copy hidden-area inclusion with the inverse of respect privacy zones', async (t) => {
+  const { browser, menu } = await setup(t);
+  browser.tabs.sendMessage = async () => ({
+    ids: ['strava-heatmap-run', 'strava-heatmap-run-personal', 'strava-heatmap-run-weekly'],
+  });
+  for (const respectPrivacyZones of [undefined, false, true]) {
+    const filters = respectPrivacyZones === undefined ? ''
+      : `:personal=${encodeURIComponent(JSON.stringify({ respect_privacy_zones: respectPrivacyZones }))}`;
+    browser.storage.data.layers = `run:orange;run:blue:personal${filters};run:purple:weekly`;
+    browser.tabs.created.length = 0;
+    await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, {
+      id: 8, url: 'https://caltopo.com/m/example',
+    });
+    const [global, personal, weekly] = browser.tabs.created.map(({ url }) => new URL(url));
+    assert.equal(personal.searchParams.get('pHidden'), String(respectPrivacyZones !== true),
+      `respect_privacy_zones=${respectPrivacyZones}`);
+    assert.equal(global.searchParams.has('pHidden'), false);
+    assert.equal(weekly.searchParams.has('pHidden'), false);
+  }
+});
+
 test('CalTopo falls back to URL coordinates if the page bridge is unavailable or invalid', async (t) => {
   const { browser, menu } = await setup(t);
   const warnings = t.mock.method(console, 'warn', () => {});

@@ -2,6 +2,7 @@ import { resetCredentials, expireCredentials } from './credentials.js';
 import { getDocUrl, isDevelopment } from '../extension.js';
 import { getLayerPresets } from './layers.js';
 import { openLogin, openLogout } from './tabs.js';
+import { PERSONAL_FILTER_DEFAULTS } from '../clients/common/layers.js';
 
 // Share just the map view. Editor URLs can also contain selections or GPX files.
 function stravaMapUrl(tabUrl) {
@@ -68,7 +69,7 @@ async function openStrava(tab) {
   if (!layers.length) return browser.tabs.create({ url: base });
 
   // Strava supports one sport per map; weekly heatmaps have a fixed palette.
-  for (const [index, { activity, color, period = 'global' }] of layers.entries()) {
+  for (const [index, { activity, color, period = 'global', personalFilters }] of layers.entries()) {
     const url = new URL(base);
     if (period !== 'global') {
       url.pathname = `/maps/${period}-heatmap`;
@@ -78,6 +79,12 @@ async function openStrava(tab) {
     const palette = color.replace(/_dark$/, '');
     if (period !== 'weekly' && palette !== 'bluered' && palette !== 'grayscale') {
       url.searchParams.set(period === 'personal' ? 'pColor' : 'gColor', palette);
+    }
+    if (period === 'personal') {
+      // Strava's inclusion flag is the inverse of our exclusion flag.
+      const respectPrivacyZones = personalFilters?.respect_privacy_zones ??
+        PERSONAL_FILTER_DEFAULTS.respect_privacy_zones;
+      url.searchParams.set('pHidden', String(!respectPrivacyZones));
     }
     await browser.tabs.create({ url: url.href, active: index === 0 });
   }
