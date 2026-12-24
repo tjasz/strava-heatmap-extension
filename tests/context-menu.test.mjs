@@ -191,6 +191,76 @@ test('Open in Strava uses the current gpx.studio tab and falls back for Blue-Red
   ]);
 });
 
+test('Geotab shares query coordinates and selected heatmaps without messaging the tab', async (t) => {
+  const { browser, menu } = await setup(t, {
+    storage: { layers: formatLayerPresets([
+      { activity: 'all', color: 'orange' },
+      { activity: 'winter', color: 'blue_dark', period: 'personal' },
+      { activity: 'water', color: 'purple', period: 'personal' },
+      { activity: 'all', color: 'grayscale', period: 'personal',
+        personalFilters: { respect_privacy_zones: true, include_only_me: false, include_commutes: true } },
+      { activity: 'ride', color: 'sunset' },
+      { activity: 'run', color: 'orange', period: 'weekly' },
+    ]) },
+  });
+  browser.tabs.sendMessage = async () => assert.fail('Geotab state comes from its URL');
+  await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, {
+    id: 8,
+    url: 'https://tjasz.github.io/geotab/?z=12&ll=47.25535%2C-122.39853&b=mblight&o=relief%2Cstrava-heatmap-winter-personal%2Cstrava-heatmap-water-personal%2Cstrava-heatmap-all-personal%2Cstrava-heatmap-ride',
+  });
+  const urls = browser.tabs.created.map(({ url }) => new URL(url));
+  assert.deepEqual(urls.map((url) => [url.pathname, url.searchParams.get('sport')]), [
+    ['/maps/personal-heatmap', 'WinterLike'],
+    ['/maps/personal-heatmap', 'WaterLike'],
+    ['/maps/personal-heatmap', 'All'],
+    ['/maps/global-heatmap', 'RideLike'],
+  ]);
+  for (const url of urls) {
+    assert.equal(url.hash, '#11/47.25535/-122.39853?stravaHeatmap=1');
+    for (const key of ['z', 'll', 'b', 'o']) assert.equal(url.searchParams.has(key), false);
+  }
+  assert.equal(urls[0].searchParams.get('pColor'), 'blue');
+  assert.equal(urls[0].searchParams.get('pOpacity'), '100');
+  assert.equal(urls[2].searchParams.has('pColor'), false);
+  assert.equal(urls[2].searchParams.get('pHidden'), 'false');
+  assert.equal(urls[2].searchParams.get('pPrivate'), 'false');
+  assert.equal(urls[2].searchParams.get('pCommutes'), 'true');
+  assert.equal(urls[2].searchParams.get('pDate'), 'ALL_TIME');
+  assert.deepEqual(browser.tabs.created.map(({ active }) => active), [true, false, false, false]);
+});
+
+test('Geotab matches repeated and Weekly layers even when query coordinates are invalid', async (t) => {
+  const { browser, menu } = await setup(t, {
+    storage: { layers: 'run:purple:weekly;all:orange:personal;all:blue:personal' },
+  });
+  for (const query of ['z=12&ll=91,0', 'z=&ll=1,2', 'z=12&ll=1,', 'z=abc&ll=1,2']) {
+    browser.tabs.created.length = 0;
+    await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, {
+      url: `https://tjasz.github.io/geotab/?${query}&o=strava-heatmap-all-personal-2,strava-heatmap-run-weekly`,
+    });
+    assert.deepEqual(browser.tabs.created, [
+      { url: 'https://www.strava.com/maps/weekly-heatmap?sport=RunLike&wOpacity=100#?stravaHeatmap=1', active: true },
+      { url: 'https://www.strava.com/maps/personal-heatmap?sport=All&pColor=blue&pHidden=true&pPrivate=true&pCommutes=false&pDate=ALL_TIME&pOpacity=100#?stravaHeatmap=1', active: false },
+    ]);
+  }
+});
+
+test('Geotab shares only its view without matching overlays and does not recognize other sites', async (t) => {
+  const { browser, menu } = await setup(t, { storage: { layers: 'all:orange' } });
+  for (const [url, hash] of [
+    ['https://tjasz.github.io/geotab/?z=12&ll=47.25535,-122.39853&o=relief,unknown', '#11/47.25535/-122.39853'],
+    ['https://tjasz.github.io/geotab/?z=0&ll=0,0', '#0/0/0'],
+    ['https://tjasz.github.io/geotab/?z=30&ll=1,2', '#22/1/2'],
+    ['https://tjasz.github.io/other/?z=12&ll=1,2&o=strava-heatmap-all', ''],
+    ['https://example.github.io/geotab/?z=12&ll=1,2&o=strava-heatmap-all', ''],
+  ]) {
+    await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, { url });
+    assert.deepEqual(browser.tabs.created.at(-1), {
+      url: `https://www.strava.com/maps/global-heatmap${hash}`,
+    });
+  }
+});
+
 test('CalTopo shares the live view and exact enabled sport/period combinations on saved maps', async (t) => {
   const { browser, menu } = await setup(t, {
     storage: { layers: 'run:orange;run:purple:weekly;sport_Hike:blue_dark:personal;ride:sunset' },

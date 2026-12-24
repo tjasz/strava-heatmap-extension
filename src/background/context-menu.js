@@ -5,16 +5,23 @@ import { openLogin, openLogout } from './tabs.js';
 import { showNotification } from './notifications.js';
 import { getLayerIds, PERSONAL_FILTER_DEFAULTS, validPersonalDateRange } from '../clients/common/layers.js';
 
+function isGeotab(page) {
+  return page?.hostname === 'tjasz.github.io' &&
+    (page.pathname === '/geotab' || page.pathname.startsWith('/geotab/'));
+}
+
 // Share just the map view. Editor URLs can also contain selections or GPX files.
 function stravaMapUrl(tabUrl) {
   const base = 'https://www.strava.com/maps/global-heatmap';
   if (!tabUrl) return base;
-  const { hostname, hash } = new URL(tabUrl);
+  const page = new URL(tabUrl);
+  const { hostname, hash } = page;
   const osm = hostname === 'www.openstreetmap.org';
   const caltopo = hostname === 'caltopo.com' || hostname === 'www.caltopo.com';
-  if (!osm && !caltopo && hostname !== 'gpx.studio' && hostname !== 'dev.gpx.studio') return base;
-  const params = new URLSearchParams(hash.slice(1));
-  const view = caltopo
+  const geotab = isGeotab(page);
+  if (!osm && !caltopo && !geotab && hostname !== 'gpx.studio' && hostname !== 'dev.gpx.studio') return base;
+  const params = new URLSearchParams(geotab ? page.search : hash.slice(1));
+  const view = caltopo || geotab
     ? `${params.get('z') ?? ''}/${params.get('ll')?.replace(',', '/') ?? ''}`
     : osm ? params.get('map') : hash.slice(1);
   const fields = view?.split('/');
@@ -23,8 +30,8 @@ function stravaMapUrl(tabUrl) {
   const [zoom, lat, lon] = fields.map(Number);
   if (![zoom, lat, lon].every(Number.isFinite) || Math.abs(lat) > 90 || Math.abs(lon) > 180)
     return base;
-  // OSM and CalTopo's 2D maps use a 256 px world; Strava uses 512 px.
-  const scale = Math.max(0, Math.min(22, zoom - (osm || caltopo ? 1 : 0)));
+  // OSM, CalTopo's 2D maps and Geotab use a 256 px world; Strava uses 512 px.
+  const scale = Math.max(0, Math.min(22, zoom - (osm || caltopo || geotab ? 1 : 0)));
   return `${base}#${scale}/${lat}/${lon}`;
 }
 
@@ -43,6 +50,9 @@ async function openStrava(tab) {
   let ids = [];
   if (page?.hostname === 'www.openstreetmap.org') {
     ids = new URLSearchParams(page.hash.slice(1)).get('overlays')?.split(',') ?? [];
+  }
+  if (isGeotab(page)) {
+    ids = page.searchParams.get('o')?.split(',') ?? [];
   }
   if (tab?.id != null && (caltopo ||
       ['www.openstreetmap.org', 'gpx.studio', 'dev.gpx.studio'].includes(page?.hostname))) {
