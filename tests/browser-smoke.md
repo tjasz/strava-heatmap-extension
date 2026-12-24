@@ -2,6 +2,13 @@
 
 Run in Chrome and Firefox after `npm test`. Use two activities with distinct colors. Discard test edits without uploading.
 
+Before testing a packaged build, rebuild it with `npm run build` (add
+`-- --caltopo-only` for the CalTopo-only package). In Firefox's
+`about:debugging#/runtime/this-firefox`, verify **Location** points to the new zip
+with the version from [manifest.json](../manifest.json). **Reload** reloads that
+archive, not the working tree; use **Load Temporary Add-on...** to select the new
+zip when its filename changes. Reload the editor tabs after updating the extension.
+
 - [ ] In iD, change a palette, apply and reload. Check the selected activity and swatch. Zoom out and back in. Compare disabled colors and tooltips in light and dark mode.
 - [ ] On a clear trail, draw (4), continue from an endpoint (Shift + A), then switch activity and drag a point. Check the line follows the original activity and one undo restores it.
 - [ ] Slide (Shift + S) a [junction](https://www.openstreetmap.org/edit?way=154920791) or [switchback](https://www.openstreetmap.org/edit?way=438832711). Check for doubling back, review any warnings and undo.
