@@ -22,8 +22,8 @@ This guide covers using the Strava Heatmap extension in CalTopo.
 - A free [Strava account](https://www.strava.com/register/free) for Global heatmaps. You can sign up with Google, Apple, Facebook, or email.
 - A Strava Premium subscription for access to Weekly and Personal heatmaps. The extension does not unlock subscription-only data.
 - A supported browser:
-  - Chrome
-  - Edge
+  - Chrome 111 or later
+  - Edge 111 or later
   - Firefox 140 or later
   - Firefox 142 or later on Android
 

@@ -3,7 +3,7 @@ import { getDocUrl, isDevelopment } from '../extension.js';
 import { getLayerPresets } from './layers.js';
 import { openLogin, openLogout } from './tabs.js';
 import { showNotification } from './notifications.js';
-import { PERSONAL_FILTER_DEFAULTS, validPersonalDateRange } from '../clients/common/layers.js';
+import { getLayerIds, PERSONAL_FILTER_DEFAULTS, validPersonalDateRange } from '../clients/common/layers.js';
 
 // Share just the map view. Editor URLs can also contain selections or GPX files.
 function stravaMapUrl(tabUrl) {
@@ -64,9 +64,9 @@ async function openStrava(tab) {
       console.warn('[StravaHeatmapExt] Could not read the map state; using the URL.', error);
     }
   }
-  const layers = (await getLayerPresets()).filter(({ activity, period = 'global' }) =>
-    ids.includes(`strava-heatmap-${activity}${period === 'global' ? '' : `-${period}`}`)
-  );
+  const presets = await getLayerPresets();
+  const layerIds = getLayerIds(presets);
+  const layers = presets.filter((layer, index) => ids.includes(layerIds[index]));
   if (!layers.length) return browser.tabs.create({ url: base });
 
   const personalLayers = layers.filter(({ period }) => period === 'personal');
@@ -91,7 +91,6 @@ async function openStrava(tab) {
     const url = new URL(base);
     if (period !== 'global') {
       url.pathname = `/maps/${period}-heatmap`;
-      url.searchParams.set('gOpacity', '0');
     }
     url.searchParams.set('sport', sportGroups[activity] ?? activity.replace(/^sport_/, ''));
     const palette = color.replace(/_dark$/, '');
@@ -107,6 +106,8 @@ async function openStrava(tab) {
       url.searchParams.set('pDate', filters.filterByDate
         ? `${filters.filter_start}_${filters.filter_end}` : 'ALL_TIME');
     }
+    url.searchParams.set(`${{ global: 'g', weekly: 'w', personal: 'p' }[period]}Opacity`, '100');
+    url.hash = `${url.hash.slice(1)}?stravaHeatmap=1`;
     await browser.tabs.create({ url: url.href, active: index === 0 });
   }
 }

@@ -90,6 +90,12 @@
       "run_at": "document_start"
     },
     {
+      "matches": ["*://www.strava.com/maps/*"],
+      "js": ["src/content/strava-map-state.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
       "matches": ["*://www.strava.com/maps/global-heatmap*"],
       "js": ["lib/browser-polyfill.min.js", "src/content/strava-heatmap.js"],
       "run_at": "document_idle"
@@ -189,5 +195,5 @@
   "icons": {
     "48": "icons/icon-48.png"
   },
-  "minimum_chrome_version": "88"
+  "minimum_chrome_version": "111"
 }

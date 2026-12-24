@@ -169,8 +169,8 @@ test('Open in Strava keeps selected iD activities and palettes in preset order',
   await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, { url });
   const base = 'https://www.strava.com/maps/global-heatmap';
   assert.deepEqual(browser.tabs.created, [
-    { url: base + '?sport=RideLike&gColor=purple#16/41/-74', active: true },
-    { url: base + '?sport=Hike&gColor=highcontrast#16/41/-74', active: false },
+    { url: base + '?sport=RideLike&gColor=purple&gOpacity=100#16/41/-74?stravaHeatmap=1', active: true },
+    { url: base + '?sport=Hike&gColor=highcontrast&gOpacity=100#16/41/-74?stravaHeatmap=1', active: false },
   ]);
 });
 
@@ -187,7 +187,7 @@ test('Open in Strava uses the current gpx.studio tab and falls back for Blue-Red
     id: 8, url: 'https://gpx.studio/app#14/1/2',
   });
   assert.deepEqual(browser.tabs.created, [
-    { url: 'https://www.strava.com/maps/global-heatmap?sport=RunLike#14/1/2', active: true },
+    { url: 'https://www.strava.com/maps/global-heatmap?sport=RunLike&gOpacity=100#14/1/2?stravaHeatmap=1', active: true },
   ]);
 });
 
@@ -213,18 +213,38 @@ test('CalTopo shares the live view and exact enabled sport/period combinations o
     const [weekly, personal] = browser.tabs.created.map(({ url }) => new URL(url));
     assert.equal(weekly.pathname, '/maps/weekly-heatmap');
     assert.equal(weekly.searchParams.get('sport'), 'RunLike');
-    assert.equal(weekly.searchParams.get('gOpacity'), '0');
+    assert.equal(weekly.searchParams.get('wOpacity'), '100');
     assert.equal(weekly.searchParams.has('gColor'), false, 'weekly has no selectable palette');
     assert.equal(personal.pathname, '/maps/personal-heatmap');
     assert.equal(personal.searchParams.get('sport'), 'Hike');
     assert.equal(personal.searchParams.get('pColor'), 'blue');
-    assert.equal(personal.searchParams.get('gOpacity'), '0');
+    assert.equal(personal.searchParams.get('pOpacity'), '100');
     for (const opened of [weekly, personal]) {
-      assert.equal(opened.hash, '#12.5/40.62488/-111.67324');
+      assert.equal(opened.hash, '#12.5/40.62488/-111.67324?stravaHeatmap=1');
       assert.equal(opened.href.includes('example'), false, 'do not share the saved map ID');
     }
     assert.deepEqual(browser.tabs.created.map(({ active }) => active), [true, false]);
   }
+});
+
+test('CalTopo selects the exact repeated Personal layer rather than falling back to Global', async (t) => {
+  const { browser, menu } = await setup(t, {
+    storage: { layers: formatLayerPresets([
+      { activity: 'all', color: 'purple', period: 'personal' },
+      { activity: 'all', color: 'orange', period: 'global' },
+      { activity: 'all', color: 'blue', period: 'personal', personalFilters: { include_only_me: false } },
+    ]) },
+  });
+  browser.tabs.sendMessage = async () => ({ ids: ['strava-heatmap-all-personal-2'] });
+  await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, {
+    id: 8, url: 'https://caltopo.com/m/example',
+  });
+  assert.equal(browser.tabs.created.length, 1);
+  const url = new URL(browser.tabs.created[0].url);
+  assert.equal(url.pathname, '/maps/personal-heatmap');
+  assert.equal(url.searchParams.get('sport'), 'All');
+  assert.equal(url.searchParams.get('pColor'), 'blue');
+  assert.equal(url.searchParams.get('pPrivate'), 'false');
 });
 
 test('CalTopo with no enabled layers opens just the current view', async (t) => {

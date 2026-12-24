@@ -23,6 +23,8 @@ If you don’t already have a Strava account, you’ll need to create one (free)
 
 ### Chrome/Edge
 
+Requires Chrome/Edge 111 or newer.
+
 Open the [Chrome extension page](https://chromewebstore.google.com/detail/strava-heatmap-for-caltop/onkfebhamefccjmidebejlgngenfeoai) for the extension.
 
 1. Click `Add to Chrome`.
@@ -204,9 +206,11 @@ heatmaps in new tabs. CalTopo uses the live map position and scale, including on
 saved maps, with the address-bar coordinates as a fallback. In iD and gpx.studio,
 the map position and scale come from the address bar.
 
-Each selected layer opens in its own tab with its activity and Global, Weekly or
-Personal heatmap type. Supported colors are preserved; dark variants use the base
-color, and Blue-Red and custom gradients use Strava's default. Weekly heatmaps use
+Each selected layer opens in its own tab with its activity and only its Global,
+Weekly or Personal heatmap type enabled, replacing prior Strava map selections
+without changing unrelated map preferences. Supported colors are preserved;
+dark variants use the base color, and Blue-Red and custom gradients use Strava's
+default. Weekly heatmaps use
 Strava's fixed palette. Personal layers copy Only Me activity inclusion, commutes,
 hidden-area inclusion, and the date range (or All Time). Strava always includes
 Everyone and Followers Only activities; if either is excluded in the extension,

@@ -201,6 +201,7 @@ const PERIOD_SUFFIX = { weekly: ' (Weekly)', personal: ' (Personal)' };
 // Creates a layer configuration object
 function getLayerConfig(
   position,
+  id,
   activity,
   color,
   gradientStops,
@@ -228,7 +229,7 @@ function getLayerConfig(
   );
   
   return {
-    id: `strava-heatmap-${activity}${period === 'global' || !period ? '' : `-${period}`}`,
+    id,
     // invisible characters, for iD's sorting by name: in order, after the others
     name: `${'󠀠'.repeat(position)}${
       short ? activityName : `Strava Heatmap ${activityName}`
@@ -287,6 +288,16 @@ function getTileTemplate(
   return `https://content-a.strava.com/identified/globalheat/${activity}/grayscale/{z}/{x}/{y}.png?v=20&missing=empty&${COLOR_PARAM}=${color}&t=${timestamp}`;
 }
 
+export function getLayerIds(layerPresets) {
+  const occurrences = new Map();
+  return layerPresets.map(({ activity, period = 'global' }) => {
+    const id = `strava-heatmap-${activity}${period === 'global' || !period ? '' : `-${period}`}`;
+    const occurrence = (occurrences.get(id) ?? 0) + 1;
+    occurrences.set(id, occurrence);
+    return occurrence > 1 ? `${id}-${occurrence}` : id;
+  });
+}
+
 // Generates layer options with optional callback for extension
 export function getLayerConfigs(
   layerPresets,
@@ -297,12 +308,12 @@ export function getLayerConfigs(
   athleteId = null
 ) {
   const timestamp = Date.now().toString();
-  const occurrences = new Map();
 
   // The personal heatmap needs an authenticated session and a known athlete id
   const available = layerPresets.filter(
     ({ period }) => period !== 'personal' || (authenticated && athleteId)
   );
+  const ids = getLayerIds(available);
 
   return available.map((layer, index) => {
     const {
@@ -313,6 +324,7 @@ export function getLayerConfigs(
     } = layer;
     const config = getLayerConfig(
       index + 1,
+      ids[index],
       activity,
       color,
       normalizeGradientStops(gradientStops),
@@ -325,12 +337,9 @@ export function getLayerConfigs(
       athleteId,
       layer.personalFilters
     );
-    const occurrence = (occurrences.get(config.id) ?? 0) + 1;
     if (color === 'grayscale' && layer.gradientName !== undefined) {
       config.gradientName = layer.gradientName;
     }
-    occurrences.set(config.id, occurrence);
-    if (occurrence > 1) config.id += `-${occurrence}`;
     return config;
   });
 }
