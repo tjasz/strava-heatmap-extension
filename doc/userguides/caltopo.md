@@ -59,7 +59,9 @@ Each layer's visibility and opacity are saved separately. The most recently enab
 
 Press **V** to toggle the first configured heatmap layer, marked with a **V** shortcut badge on wide screens. Reordering layers in the extension changes which layer the shortcut controls. The shortcut is inactive while typing in an input or text editor.
 
-![Multiple Strava Heatmaps in CalTopo](../../images/screenshot5.png)
+For CalTopo Pro users, the heatmap layers are also available in the 3D view.
+
+![Multiple Strava Heatmaps in CalTopo 3D view](../../images/screenshot5.png)
 
 The live overlay does **not** appear in CalTopo's print preview. PDFs are rendered server-side and cannot include it, so it would be misleading to show it in the print preview.
 
