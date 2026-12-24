@@ -2,7 +2,8 @@ import { resetCredentials, expireCredentials } from './credentials.js';
 import { getDocUrl, isDevelopment } from '../extension.js';
 import { getLayerPresets } from './layers.js';
 import { openLogin, openLogout } from './tabs.js';
-import { PERSONAL_FILTER_DEFAULTS } from '../clients/common/layers.js';
+import { showNotification } from './notifications.js';
+import { PERSONAL_FILTER_DEFAULTS, validPersonalDateRange } from '../clients/common/layers.js';
 
 // Share just the map view. Editor URLs can also contain selections or GPX files.
 function stravaMapUrl(tabUrl) {
@@ -68,6 +69,23 @@ async function openStrava(tab) {
   );
   if (!layers.length) return browser.tabs.create({ url: base });
 
+  const personalLayers = layers.filter(({ period }) => period === 'personal');
+  if (personalLayers.some(({ personalFilters }) =>
+    personalFilters?.filterByDate && !validPersonalDateRange(personalFilters))) {
+    await showNotification({
+      message: 'Cannot open Personal heatmaps with an invalid date range. Check Activity Filters in the extension settings.',
+      autoClose: false,
+    });
+    return;
+  }
+  if (personalLayers.some(({ personalFilters }) =>
+    personalFilters?.include_everyone === false || personalFilters?.include_followers_only === false)) {
+    await showNotification({
+      message: 'Strava cannot exclude Everyone or Followers Only activities. They will remain included; other Personal filters are copied.',
+      autoClose: false,
+    });
+  }
+
   // Strava supports one sport per map; weekly heatmaps have a fixed palette.
   for (const [index, { activity, color, period = 'global', personalFilters }] of layers.entries()) {
     const url = new URL(base);
@@ -81,10 +99,13 @@ async function openStrava(tab) {
       url.searchParams.set(period === 'personal' ? 'pColor' : 'gColor', palette);
     }
     if (period === 'personal') {
+      const filters = { ...PERSONAL_FILTER_DEFAULTS, ...personalFilters };
       // Strava's inclusion flag is the inverse of our exclusion flag.
-      const respectPrivacyZones = personalFilters?.respect_privacy_zones ??
-        PERSONAL_FILTER_DEFAULTS.respect_privacy_zones;
-      url.searchParams.set('pHidden', String(!respectPrivacyZones));
+      url.searchParams.set('pHidden', String(!filters.respect_privacy_zones));
+      url.searchParams.set('pPrivate', String(filters.include_only_me));
+      url.searchParams.set('pCommutes', String(filters.include_commutes));
+      url.searchParams.set('pDate', filters.filterByDate
+        ? `${filters.filter_start}_${filters.filter_end}` : 'ALL_TIME');
     }
     await browser.tabs.create({ url: url.href, active: index === 0 });
   }

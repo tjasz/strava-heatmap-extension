@@ -6,7 +6,7 @@
 
 - Fix Firefox Android support.
 
-- Open in Strava uses CalTopo's live map view, including saved maps, and preserves each enabled layer's activity and Global, Weekly or Personal heatmap type. Personal layers also preserve whether areas hidden to others are included.
+- Open in Strava uses CalTopo's live map view, including saved maps, and preserves each enabled layer's activity and Global, Weekly or Personal heatmap type. Personal links copy supported Activity Filters and warn about Everyone/Followers Only exclusions that Strava cannot honor.
 
 ### `0.17.1` (2026-12-21)
 

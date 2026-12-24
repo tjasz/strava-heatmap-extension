@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBrowser, setGlobals } from './fakes.mjs';
+import { formatLayerPresets } from '../src/background/layers.js';
 
 let imports = 0;
 
@@ -253,8 +254,90 @@ test('Personal links copy hidden-area inclusion with the inverse of respect priv
     const [global, personal, weekly] = browser.tabs.created.map(({ url }) => new URL(url));
     assert.equal(personal.searchParams.get('pHidden'), String(respectPrivacyZones !== true),
       `respect_privacy_zones=${respectPrivacyZones}`);
-    assert.equal(global.searchParams.has('pHidden'), false);
-    assert.equal(weekly.searchParams.has('pHidden'), false);
+    for (const key of ['pHidden', 'pPrivate', 'pCommutes', 'pDate']) {
+      assert.equal(global.searchParams.has(key), false);
+      assert.equal(weekly.searchParams.has(key), false);
+    }
+  }
+});
+
+test('Personal links copy native activity and date filters, including defaults and disabled dates', async (t) => {
+  const { browser, menu } = await setup(t);
+  browser.tabs.sendMessage = async () => ({ ids: ['strava-heatmap-run-personal'] });
+  for (const [personalFilters, expected] of [
+    [undefined, { pPrivate: 'true', pCommutes: 'false', pDate: 'ALL_TIME' }],
+    [{
+      include_only_me: false, include_commutes: true,
+      filterByDate: true, filter_start: '2026-11-01', filter_end: '2026-11-30',
+    }, { pPrivate: 'false', pCommutes: 'true', pDate: '2026-11-01_2026-11-30' }],
+    [{
+      include_only_me: true, include_commutes: false,
+      filterByDate: false, filter_start: '2026-11-01', filter_end: '2026-11-30',
+    }, { pPrivate: 'true', pCommutes: 'false', pDate: 'ALL_TIME' }],
+  ]) {
+    browser.storage.data.layers = formatLayerPresets([
+      { activity: 'run', color: 'blue', period: 'personal', personalFilters },
+    ]);
+    await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, {
+      id: 8, url: 'https://caltopo.com/m/example',
+    });
+    const url = new URL(browser.tabs.created.at(-1).url);
+    for (const [key, value] of Object.entries(expected)) {
+      assert.equal(url.searchParams.get(key), value, key);
+    }
+  }
+  assert.equal(browser.notifications.shown.length, 0);
+});
+
+test('unsupported Personal exclusions warn once per action and only for selected layers', async (t) => {
+  const { browser, menu } = await setup(t);
+  browser.tabs.sendMessage = async () => ({
+    ids: ['strava-heatmap-run-personal', 'strava-heatmap-ride-personal'],
+  });
+  for (const personalFilters of [
+    {}, { include_everyone: false }, { include_followers_only: false },
+    { include_everyone: false, include_followers_only: false },
+  ]) {
+    browser.storage.data.layers = formatLayerPresets([
+      ...['run', 'ride'].map((activity) => ({
+        activity, color: 'blue', period: 'personal', personalFilters,
+      })),
+      { activity: 'all', color: 'orange', period: 'personal',
+        personalFilters: { include_everyone: false, include_followers_only: false } },
+    ]);
+    browser.tabs.created.length = 0;
+    browser.notifications.shown.length = 0;
+    await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, {
+      id: 8, url: 'https://caltopo.com/m/example',
+    });
+    assert.equal(browser.tabs.created.length, 2, 'still open selected heatmaps');
+    const expectedWarnings = Object.keys(personalFilters).length ? 1 : 0;
+    assert.equal(browser.notifications.shown.length, expectedWarnings);
+    if (expectedWarnings) {
+      assert.match(browser.notifications.shown[0].message, /Everyone or Followers Only/);
+      assert.match(browser.notifications.shown[0].message, /will remain included/);
+    }
+  }
+});
+
+test('invalid active Personal date ranges are reported without opening broader heatmaps', async (t) => {
+  const { browser, menu } = await setup(t);
+  browser.tabs.sendMessage = async () => ({ ids: ['strava-heatmap-run-personal'] });
+  for (const dates of [
+    { filter_start: '2026-11-01' },
+    { filter_start: '2026-11-30', filter_end: '2026-11-01' },
+  ]) {
+    browser.storage.data.layers = formatLayerPresets([{
+      activity: 'run', color: 'blue', period: 'personal',
+      personalFilters: { ...dates, filterByDate: true },
+    }]);
+    browser.notifications.shown.length = 0;
+    await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, {
+      id: 8, url: 'https://caltopo.com/m/example',
+    });
+    assert.equal(browser.tabs.created.length, 0);
+    assert.equal(browser.notifications.shown.length, 1);
+    assert.match(browser.notifications.shown[0].message, /invalid date range/);
   }
 });
 

@@ -8,3 +8,5 @@ Run in Chrome and Firefox after `npm test`. Use two activities with distinct col
 - [ ] From iD and gpx.studio, use Open in Strava. Check the actual tabs, map position, zoom, activities and colors. Blue-Red uses Strava's default.
 - [ ] From CalTopo, use Open in Strava on both an unsaved map and a saved `/m/` map after panning and zooming. Check the live position, scale and enabled activities/types (Global, Weekly, Personal), including when the same sport has multiple types. Check 2D and 3D; Weekly uses Strava's fixed palette.
 - [ ] With a Personal layer, use Open in Strava with Respect privacy zones both on and off. Strava's Include Areas Hidden to Others should be off when Respect privacy zones is on, and on when it is off (the default).
+- [ ] With a Personal layer, vary Only Me and commutes, set a custom date range, then disable date filtering with dates still saved. Open in Strava and check all settings, including the switch back to All Time.
+- [ ] Exclude Everyone or Followers Only activities on an enabled Personal layer. Open in Strava and check that one notification warns those activities remain included, while supported filters are copied.
