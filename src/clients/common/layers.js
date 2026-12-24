@@ -199,6 +199,11 @@ export function validPersonalDateRange(filters) {
 const PERIOD_SUFFIX = { weekly: ' (Weekly)', personal: ' (Personal)' };
 
 // Creates a layer configuration object
+export function getLayerName(activity, period = 'global', short = false) {
+  const activityName = ACTIVITIES[activity];
+  return `${short ? activityName : `Strava Heatmap ${activityName}`}${PERIOD_SUFFIX[period] ?? ''}`;
+}
+
 function getLayerConfig(
   position,
   id,
@@ -232,8 +237,8 @@ function getLayerConfig(
     id,
     // invisible characters, for iD's sorting by name: in order, after the others
     name: `${'󠀠'.repeat(position)}${
-      short ? activityName : `Strava Heatmap ${activityName}`
-    }${PERIOD_SUFFIX[period] ?? ''}`,
+      getLayerName(activity, period, short)
+    }`,
     swatch: color === 'grayscale'
       ? `linear-gradient(to right, ${gradientStops.map((stop) => `#${formatGradientStop(stop)}`).join(', ')})`
       : getSwatch(color),

@@ -3,11 +3,16 @@ import { getDocUrl, isDevelopment } from '../extension.js';
 import { getLayerPresets } from './layers.js';
 import { openLogin, openLogout } from './tabs.js';
 import { showNotification } from './notifications.js';
-import { getLayerIds, PERSONAL_FILTER_DEFAULTS, validPersonalDateRange } from '../clients/common/layers.js';
+import { getLayerIds, getLayerName, PERSONAL_FILTER_DEFAULTS, validPersonalDateRange } from '../clients/common/layers.js';
 
 function isGeotab(page) {
   return page?.hostname === 'tjasz.github.io' &&
     (page.pathname === '/geotab' || page.pathname.startsWith('/geotab/'));
+}
+
+function isBrouter(page) {
+  return page?.hostname === 'brouter.de' &&
+    (page.pathname === '/brouter-web' || page.pathname.startsWith('/brouter-web/'));
 }
 
 // Share just the map view. Editor URLs can also contain selections or GPX files.
@@ -19,19 +24,20 @@ function stravaMapUrl(tabUrl) {
   const osm = hostname === 'www.openstreetmap.org';
   const caltopo = hostname === 'caltopo.com' || hostname === 'www.caltopo.com';
   const geotab = isGeotab(page);
-  if (!osm && !caltopo && !geotab && hostname !== 'gpx.studio' && hostname !== 'dev.gpx.studio') return base;
+  const brouter = isBrouter(page);
+  if (!osm && !caltopo && !geotab && !brouter && hostname !== 'gpx.studio' && hostname !== 'dev.gpx.studio') return base;
   const params = new URLSearchParams(geotab ? page.search : hash.slice(1));
   const view = caltopo || geotab
     ? `${params.get('z') ?? ''}/${params.get('ll')?.replace(',', '/') ?? ''}`
-    : osm ? params.get('map') : hash.slice(1);
+    : osm || brouter ? params.get('map') : hash.slice(1);
   const fields = view?.split('/');
   if (!fields || fields.length < 3 || fields.slice(0, 3).some((field) => !field.trim()))
     return base;
   const [zoom, lat, lon] = fields.map(Number);
   if (![zoom, lat, lon].every(Number.isFinite) || Math.abs(lat) > 90 || Math.abs(lon) > 180)
     return base;
-  // OSM, CalTopo's 2D maps and Geotab use a 256 px world; Strava uses 512 px.
-  const scale = Math.max(0, Math.min(22, zoom - (osm || caltopo || geotab ? 1 : 0)));
+  // Leaflet-based maps and OSM use a 256 px world; Strava uses 512 px.
+  const scale = Math.max(0, Math.min(22, zoom - (osm || caltopo || geotab || brouter ? 1 : 0)));
   return `${base}#${scale}/${lat}/${lon}`;
 }
 
@@ -76,7 +82,13 @@ async function openStrava(tab) {
   }
   const presets = await getLayerPresets();
   const layerIds = getLayerIds(presets);
-  const layers = presets.filter((layer, index) => ids.includes(layerIds[index]));
+  // BRouter stores overlay labels, including invisible sorting prefixes, not IDs.
+  const names = isBrouter(page)
+    ? (new URLSearchParams(page.hash.slice(1)).get('map')?.split('/')[3]?.split(',') ?? [])
+      .map((name) => name.replace(/^\u{E0020}+/u, ''))
+    : [];
+  const layers = presets.filter((layer, index) =>
+    ids.includes(layerIds[index]) || names.includes(getLayerName(layer.activity, layer.period)));
   if (!layers.length) return browser.tabs.create({ url: base });
 
   const personalLayers = layers.filter(({ period }) => period === 'personal');

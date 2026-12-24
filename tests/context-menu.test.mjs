@@ -229,6 +229,70 @@ test('Geotab shares query coordinates and selected heatmaps without messaging th
   assert.deepEqual(browser.tabs.created.map(({ active }) => active), [true, false, false, false]);
 });
 
+test('BRouter shares its encoded overlay label and map view without route data or tab messaging', async (t) => {
+  const { browser, menu } = await setup(t, { storage: { layers: 'all:orange;ride:purple' } });
+  browser.tabs.sendMessage = async () => assert.fail('BRouter state comes from its URL');
+  await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, {
+    id: 8,
+    url: 'https://brouter.de/brouter-web/#map=11/40.6989/-111.8317/standard,%F3%A0%80%A0Strava%20Heatmap%20All%20Sports&profile=shortest&lonlats=1,2;3,4&slide=0&slide-layer=strava-heatmap-ride',
+  });
+  assert.deepEqual(browser.tabs.created, [
+    { url: 'https://www.strava.com/maps/global-heatmap?sport=All&gColor=orange&gOpacity=100#10/40.6989/-111.8317?stravaHeatmap=1', active: true },
+  ]);
+});
+
+test('BRouter matches Global, Weekly and Personal labels and copies supported filters', async (t) => {
+  const { browser, menu } = await setup(t, {
+    storage: { layers: formatLayerPresets([
+      { activity: 'ride', color: 'purple' },
+      { activity: 'all', color: 'blue_dark', period: 'personal', personalFilters: {
+        respect_privacy_zones: true, include_only_me: false, include_commutes: true,
+        filterByDate: true, filter_start: '2026-01-01', filter_end: '2026-12-24',
+      } },
+      { activity: 'run', color: 'orange', period: 'weekly' },
+      { activity: 'all', color: 'sunset' },
+    ]) },
+  });
+  const labels = ['standard', '\u{E0020}\u{E0020}Strava Heatmap All Sports (Personal)',
+    '\u{E0020}\u{E0020}\u{E0020}Strava Heatmap All Foot Sports (Weekly)',
+    '\u{E0020}Strava Heatmap All Cycle Sports'];
+  await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, {
+    url: `https://brouter.de/brouter-web/#map=12/1/2/${encodeURIComponent(labels.join(','))}&profile=shortest`,
+  });
+  const urls = browser.tabs.created.map(({ url }) => new URL(url));
+  assert.deepEqual(urls.map((url) => [url.pathname, url.searchParams.get('sport')]), [
+    ['/maps/global-heatmap', 'RideLike'],
+    ['/maps/personal-heatmap', 'All'],
+    ['/maps/weekly-heatmap', 'RunLike'],
+  ]);
+  assert.ok(urls.every((url) => url.hash === '#11/1/2?stravaHeatmap=1'));
+  assert.equal(urls[1].searchParams.get('pColor'), 'blue');
+  assert.equal(urls[1].searchParams.get('pHidden'), 'false');
+  assert.equal(urls[1].searchParams.get('pPrivate'), 'false');
+  assert.equal(urls[1].searchParams.get('pCommutes'), 'true');
+  assert.equal(urls[1].searchParams.get('pDate'), '2026-01-01_2026-12-24');
+  assert.equal(urls[2].searchParams.has('gColor'), false);
+  assert.deepEqual(browser.tabs.created.map(({ active }) => active), [true, false, false]);
+});
+
+test('BRouter handles missing overlays and invalid views without interpreting other sites', async (t) => {
+  const { browser, menu } = await setup(t, { storage: { layers: 'all:orange' } });
+  for (const [url, hash] of [
+    ['https://brouter.de/brouter-web/#map=11/40/-111/standard,unknown', '#10/40/-111'],
+    ['https://brouter.de/brouter-web/#map=11/40/-111', '#10/40/-111'],
+    ['https://brouter.de/brouter-web/#map=11/91/-111/standard', ''],
+    ['https://brouter.de/brouter-web/#map=11//-111/standard', ''],
+    ['https://brouter.de/brouter-web/#map=abc/40/-111/standard', ''],
+    ['https://brouter.de/other/#map=11/40/-111/Strava%20Heatmap%20All%20Sports', ''],
+    ['https://example.org/brouter-web/#map=11/40/-111/Strava%20Heatmap%20All%20Sports', ''],
+  ]) {
+    await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, { url });
+    assert.deepEqual(browser.tabs.created.at(-1), {
+      url: `https://www.strava.com/maps/global-heatmap${hash}`,
+    });
+  }
+});
+
 test('Geotab matches repeated and Weekly layers even when query coordinates are invalid', async (t) => {
   const { browser, menu } = await setup(t, {
     storage: { layers: 'run:purple:weekly;all:orange:personal;all:blue:personal' },

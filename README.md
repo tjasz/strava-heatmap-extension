@@ -203,7 +203,7 @@ To enable the Strava Heatmap in the iD editor:
 
 Right-click the extension icon and choose **Open in Strava** to open the enabled
 heatmaps in new tabs. CalTopo uses the live map position and scale, including on
-saved maps, with the address-bar coordinates as a fallback. In iD, gpx.studio and Geotab,
+saved maps, with the address-bar coordinates as a fallback. In iD, gpx.studio, Geotab and BRouter,
 the map position and scale come from the address bar.
 
 Each selected layer opens in its own tab with its activity and only its Global,
@@ -418,6 +418,13 @@ type and supported Personal filters.
 3. Use BRouter's overlay transparency slider to adjust opacity.
 4. If you see "Log in to Strava" on the map, click the gray extension icon to authenticate.
 5. Once logged in, use the extension icon to configure, reorder, or delete heatmap layers by activity and color.
+
+Right-click the extension icon and choose **Open in Strava** to copy the map
+position, zoom and selected heatmap labels from BRouter's `map` URL fragment.
+Each matching configured layer opens in its own tab with its sport, heatmap type
+and supported Personal filters. Route points, routing profiles and Slide data
+are not copied. Layers with the same sport and heatmap type share a BRouter
+label, so all matching presets are opened.
 
 Click **Slide** directly below the straight-line button, or press **S** while
 drawing, to toggle Slide mode. Like straight-line mode, the Slide button is
