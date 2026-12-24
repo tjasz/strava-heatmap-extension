@@ -199,7 +199,16 @@ To enable the Strava Heatmap in the iD editor:
 5. After logging in, use the extension icon to configure heatmap layers: choose activity type and color, and manage layer order or deletion.
 6. In the editor, press Shift + Q to toggle all overlays (including the heatmap), Shift + H to toggle only the heatmap, and Shift + W to toggle data visibility.
 
-Right-click the extension icon and choose Open in Strava to open the Global Heatmap in a new tab. In iD and gpx.studio, the link uses the map location and scale from the address bar when available. Each selected heatmap opens in its own tab with its activity and color. For Blue-Red, Strava uses its default color.
+Right-click the extension icon and choose **Open in Strava** to open the enabled
+heatmaps in new tabs. CalTopo uses the live map position and scale, including on
+saved maps, with the address-bar coordinates as a fallback. In iD and gpx.studio,
+the map position and scale come from the address bar.
+
+Each selected layer opens in its own tab with its activity and Global, Weekly or
+Personal heatmap type. Supported colors are preserved; dark variants use the base
+color, and Blue-Red and custom gradients use Strava's default. Weekly heatmaps use
+Strava's fixed palette. Personal date and privacy filters are not copied.
+Strava's login and subscription requirements still apply.
 
 ### Strava Slide (iD)
 

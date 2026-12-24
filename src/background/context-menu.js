@@ -9,16 +9,20 @@ function stravaMapUrl(tabUrl) {
   if (!tabUrl) return base;
   const { hostname, hash } = new URL(tabUrl);
   const osm = hostname === 'www.openstreetmap.org';
-  if (!osm && hostname !== 'gpx.studio' && hostname !== 'dev.gpx.studio') return base;
-  const view = osm ? new URLSearchParams(hash.slice(1)).get('map') : hash.slice(1);
+  const caltopo = hostname === 'caltopo.com' || hostname === 'www.caltopo.com';
+  if (!osm && !caltopo && hostname !== 'gpx.studio' && hostname !== 'dev.gpx.studio') return base;
+  const params = new URLSearchParams(hash.slice(1));
+  const view = caltopo
+    ? `${params.get('z') ?? ''}/${params.get('ll')?.replace(',', '/') ?? ''}`
+    : osm ? params.get('map') : hash.slice(1);
   const fields = view?.split('/');
   if (!fields || fields.length < 3 || fields.slice(0, 3).some((field) => !field.trim()))
     return base;
   const [zoom, lat, lon] = fields.map(Number);
   if (![zoom, lat, lon].every(Number.isFinite) || Math.abs(lat) > 90 || Math.abs(lon) > 180)
     return base;
-  // OSM uses a 256 px world at zoom zero, Strava and gpx.studio use 512 px.
-  const scale = Math.max(0, Math.min(22, zoom - (osm ? 1 : 0)));
+  // OSM and CalTopo's 2D maps use a 256 px world; Strava uses 512 px.
+  const scale = Math.max(0, Math.min(22, zoom - (osm || caltopo ? 1 : 0)));
   return `${base}#${scale}/${lat}/${lon}`;
 }
 
@@ -31,30 +35,50 @@ const sportGroups = {
 };
 
 async function openStrava(tab) {
-  const base = stravaMapUrl(tab?.url);
+  let base = stravaMapUrl(tab?.url);
   const page = tab?.url && new URL(tab.url);
+  const caltopo = ['caltopo.com', 'www.caltopo.com'].includes(page?.hostname);
   let ids = [];
   if (page?.hostname === 'www.openstreetmap.org') {
     ids = new URLSearchParams(page.hash.slice(1)).get('overlays')?.split(',') ?? [];
   }
-  if (tab?.id != null && ['www.openstreetmap.org', 'gpx.studio', 'dev.gpx.studio'].includes(page?.hostname)) {
+  if (tab?.id != null && (caltopo ||
+      ['www.openstreetmap.org', 'gpx.studio', 'dev.gpx.studio'].includes(page?.hostname))) {
     try {
-      const selected = await browser.tabs.sendMessage(tab.id, { type: 'visibleHeatmaps' });
+      const state = await browser.tabs.sendMessage(tab.id, {
+        type: caltopo ? 'stravaMapState' : 'visibleHeatmaps',
+      });
+      const selected = caltopo ? state?.ids : state;
       if (Array.isArray(selected)) ids = selected;
-    } catch {
-      // Tabs opened before an extension update may have no content script.
+      if (caltopo && state?.view) {
+        const { zoom, lat, lon } = state.view;
+        if ([zoom, lat, lon].every(Number.isFinite) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+          base = `${base.split('#')[0]}#${Math.max(0, Math.min(22, zoom))}/${lat}/${lon}`;
+        } else {
+          console.warn('[StravaHeatmapExt] Invalid CalTopo map view; using the URL location.');
+        }
+      }
+    } catch (error) {
+      console.warn('[StravaHeatmapExt] Could not read the map state; using the URL.', error);
     }
   }
-  const layers = (await getLayerPresets()).filter(({ activity }) =>
-    ids?.includes(`strava-heatmap-${activity}`)
+  const layers = (await getLayerPresets()).filter(({ activity, period = 'global' }) =>
+    ids.includes(`strava-heatmap-${activity}${period === 'global' ? '' : `-${period}`}`)
   );
   if (!layers.length) return browser.tabs.create({ url: base });
 
-  // Strava supports one sport and one global heatmap palette per map.
-  for (const [index, { activity, color }] of layers.entries()) {
+  // Strava supports one sport per map; weekly heatmaps have a fixed palette.
+  for (const [index, { activity, color, period = 'global' }] of layers.entries()) {
     const url = new URL(base);
+    if (period !== 'global') {
+      url.pathname = `/maps/${period}-heatmap`;
+      url.searchParams.set('gOpacity', '0');
+    }
     url.searchParams.set('sport', sportGroups[activity] ?? activity.replace(/^sport_/, ''));
-    if (color !== 'bluered') url.searchParams.set('gColor', color);
+    const palette = color.replace(/_dark$/, '');
+    if (period !== 'weekly' && palette !== 'bluered' && palette !== 'grayscale') {
+      url.searchParams.set(period === 'personal' ? 'pColor' : 'gColor', palette);
+    }
     await browser.tabs.create({ url: url.href, active: index === 0 });
   }
 }

@@ -113,6 +113,15 @@
         console.warn('[StravaHeatmapExt] Failed to inject client script', path);
 
       browser.runtime.onMessage.addListener((message) => {
+        if (message.type === 'stravaMapState' && host === 'caltopo.com') {
+          delete script.dataset.stravaMapState;
+          script.dispatchEvent(new Event('requestStravaMapState'));
+          if (!script.dataset.stravaMapState) {
+            console.warn('[StravaHeatmapExt] CalTopo map state is unavailable; using the URL.');
+            return Promise.resolve(null);
+          }
+          return Promise.resolve(JSON.parse(script.dataset.stravaMapState));
+        }
         if (message.type !== 'visibleHeatmaps') return;
         script.dispatchEvent(new Event('requestVisibleHeatmaps'));
         return Promise.resolve(script.dataset.visibleHeatmaps?.split(','));

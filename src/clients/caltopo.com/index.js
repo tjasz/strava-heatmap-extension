@@ -733,6 +733,22 @@ async function main() {
 
   loadState();
   applyLayerConfigs(layerPresets, authenticated, version, athleteId);
+  script.addEventListener('requestStravaMapState', () => {
+    const map = getCalTopoMap();
+    const center = map?.getCenter?.();
+    const lat = typeof center?.lat === 'function' ? center.lat() : center?.lat;
+    const lon = typeof center?.lng === 'function' ? center.lng() : center?.lng;
+    const zoom = map?.getZoom?.();
+    const ready = [lat, lon, zoom].every(Number.isFinite);
+    if (!ready) {
+      console.warn('[StravaHeatmapExt] CalTopo map view is not ready; using the URL location.');
+    }
+    script.dataset.stravaMapState = JSON.stringify({
+      // Mapbox uses the same zoom scale as Strava; Google Maps and Leaflet do not.
+      view: ready ? { lat, lon, zoom: zoom - (getMapboxMap() ? 0 : 1) } : null,
+      ids: getActiveLayerConfigs().map(({ id }) => id),
+    });
+  });
   setupRibbonObserver();
   setupLayerShortcut();
   installCalTopoMapSheets(

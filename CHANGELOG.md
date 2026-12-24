@@ -6,6 +6,8 @@
 
 - Fix Firefox Android support.
 
+- Open in Strava uses CalTopo's live map view, including saved maps, and preserves each enabled layer's activity and Global, Weekly or Personal heatmap type.
+
 ### `0.17.1` (2026-12-21)
 
 - [iD] The new Follow Heatmap toolbar group lets you choose which activity to follow when drawing, continuing or sliding ways. It remembers your choice across sessions and is disabled when iD editing is unavailable.

@@ -144,6 +144,12 @@ test('Open in Strava shares only the map view and matches the editor scale', asy
     ['https://www.openstreetmap.org/edit?way=123#map=18/-12.3/104.5&overlays=x', '#17/-12.3/104.5'],
     ['https://gpx.studio/app?state=private#12.5/51/-4', '#12.5/51/-4'],
     ['https://dev.gpx.studio/fr/app#10/0/0', '#10/0/0'],
+    ['https://caltopo.com/map.html#ll=40.62488,-111.67324&z=11&b=mbt', '#10/40.62488/-111.67324'],
+    ['https://www.caltopo.com/map.html#ll=0,0&z=1', '#0/0/0'],
+    ['https://caltopo.com/m/example', ''],
+    ['https://caltopo.com/map.html#ll=40,-111&z=', ''],
+    ['https://caltopo.com/map.html#ll=40,&z=11', ''],
+    ['https://caltopo.com/map.html#ll=91,-111&z=11', ''],
     ['https://gpx.studio/app#10//0', ''],
     ['https://www.openstreetmap.org/edit#map=10/91/0', ''],
     ['https://example.org/#10/30/40', ''],
@@ -182,4 +188,68 @@ test('Open in Strava uses the current gpx.studio tab and falls back for Blue-Red
   assert.deepEqual(browser.tabs.created, [
     { url: 'https://www.strava.com/maps/global-heatmap?sport=RunLike#14/1/2', active: true },
   ]);
+});
+
+test('CalTopo shares the live view and exact enabled sport/period combinations on saved maps', async (t) => {
+  const { browser, menu } = await setup(t, {
+    storage: { layers: 'run:orange;run:purple:weekly;sport_Hike:blue_dark:personal;ride:sunset' },
+  });
+  browser.tabs.sendMessage = async (id, message) => {
+    assert.equal(id, 8);
+    assert.equal(message.type, 'stravaMapState');
+    return {
+      view: { zoom: 12.5, lat: 40.62488, lon: -111.67324 },
+      ids: ['strava-heatmap-sport_Hike-personal', 'strava-heatmap-run-weekly'],
+    };
+  };
+  for (const url of [
+    'https://caltopo.com/m/example',
+    'https://www.caltopo.com/map.html#ll=1,2&z=5&b=mbt',
+  ]) {
+    browser.tabs.created.length = 0;
+    await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, { id: 8, url });
+    assert.equal(browser.tabs.created.length, 2, 'do not also open global Run or disabled Ride');
+    const [weekly, personal] = browser.tabs.created.map(({ url }) => new URL(url));
+    assert.equal(weekly.pathname, '/maps/weekly-heatmap');
+    assert.equal(weekly.searchParams.get('sport'), 'RunLike');
+    assert.equal(weekly.searchParams.get('gOpacity'), '0');
+    assert.equal(weekly.searchParams.has('gColor'), false, 'weekly has no selectable palette');
+    assert.equal(personal.pathname, '/maps/personal-heatmap');
+    assert.equal(personal.searchParams.get('sport'), 'Hike');
+    assert.equal(personal.searchParams.get('pColor'), 'blue');
+    assert.equal(personal.searchParams.get('gOpacity'), '0');
+    for (const opened of [weekly, personal]) {
+      assert.equal(opened.hash, '#12.5/40.62488/-111.67324');
+      assert.equal(opened.href.includes('example'), false, 'do not share the saved map ID');
+    }
+    assert.deepEqual(browser.tabs.created.map(({ active }) => active), [true, false]);
+  }
+});
+
+test('CalTopo with no enabled layers opens just the current view', async (t) => {
+  const { browser, menu } = await setup(t, { storage: { layers: 'run:orange' } });
+  browser.tabs.sendMessage = async () => ({ view: { zoom: 10, lat: 40, lon: -111 }, ids: [] });
+  await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, {
+    id: 8, url: 'https://caltopo.com/m/example',
+  });
+  assert.deepEqual(browser.tabs.created, [
+    { url: 'https://www.strava.com/maps/global-heatmap#10/40/-111' },
+  ]);
+});
+
+test('CalTopo falls back to URL coordinates if the page bridge is unavailable or invalid', async (t) => {
+  const { browser, menu } = await setup(t);
+  const warnings = t.mock.method(console, 'warn', () => {});
+  for (const response of ['unavailable', null, { ids: [], view: { zoom: 10, lat: 91, lon: 0 } }]) {
+    browser.tabs.sendMessage = async () => {
+      if (response === 'unavailable') throw new Error('No content script');
+      return response;
+    };
+    await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, {
+      id: 8, url: 'https://caltopo.com/map.html#ll=40,-111&z=11',
+    });
+    assert.equal(browser.tabs.created.at(-1).url,
+      'https://www.strava.com/maps/global-heatmap#10/40/-111');
+  }
+  assert.equal(warnings.mock.callCount(), 2);
 });

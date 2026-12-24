@@ -6,3 +6,4 @@ Run in Chrome and Firefox after `npm test`. Use two activities with distinct col
 - [ ] On a clear trail, draw (4), continue from an endpoint (Shift + A), then switch activity and drag a point. Check the line follows the original activity and one undo restores it.
 - [ ] Slide (Shift + S) a [junction](https://www.openstreetmap.org/edit?way=154920791) or [switchback](https://www.openstreetmap.org/edit?way=438832711). Check for doubling back, review any warnings and undo.
 - [ ] From iD and gpx.studio, use Open in Strava. Check the actual tabs, map position, zoom, activities and colors. Blue-Red uses Strava's default.
+- [ ] From CalTopo, use Open in Strava on both an unsaved map and a saved `/m/` map after panning and zooming. Check the live position, scale and enabled activities/types (Global, Weekly, Personal), including when the same sport has multiple types. Check 2D and 3D; Weekly uses Strava's fixed palette.

@@ -39,6 +39,7 @@ for (const [renderer, page] of ['leaflet', 'google'].flatMap((renderer) => [
       querySelectorAll: () => { ribbonQueries++; return []; },
       querySelector: (selector) => selector === 'script#strava-heatmap-client' ? ({
         dataset: { version: '0.15.0', authenticated: 'true', layers: 'run:orange' },
+        addEventListener() {},
       }) : null,
     };
     const listeners = [];
