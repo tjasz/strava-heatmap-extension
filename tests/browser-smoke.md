@@ -9,6 +9,11 @@ with the version from [manifest.json](../manifest.json). **Reload** reloads that
 archive, not the working tree; use **Load Temporary Add-on...** to select the new
 zip when its filename changes. Reload the editor tabs after updating the extension.
 
+In Chrome, **Reload** on `chrome://extensions` does not refresh extension scripts
+in already-open editor tabs. Reload the CalTopo tab itself, reselect the desired
+heatmap layers, then test Open in Strava. A stale tab can otherwise open Global
+with Strava's previously saved layers instead of the selected Personal layer.
+
 - [ ] In iD, change a palette, apply and reload. Check the selected activity and swatch. Zoom out and back in. Compare disabled colors and tooltips in light and dark mode.
 - [ ] On a clear trail, draw (4), continue from an endpoint (Shift + A), then switch activity and drag a point. Check the line follows the original activity and one undo restores it.
 - [ ] Slide (Shift + S) a [junction](https://www.openstreetmap.org/edit?way=154920791) or [switchback](https://www.openstreetmap.org/edit?way=438832711). Check for doubling back, review any warnings and undo.
