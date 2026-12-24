@@ -278,7 +278,7 @@ test('GPX Studio v2 displays recolored palettes and custom gradients as raster o
     },
   };
   globalThis.document = {
-    querySelector: () => ({ dataset: {
+    querySelector: () => ({ addEventListener() {}, dataset: {
       version: 'test',
       authenticated: 'true',
       layers: [

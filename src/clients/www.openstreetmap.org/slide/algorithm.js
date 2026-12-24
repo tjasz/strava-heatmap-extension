@@ -415,7 +415,10 @@ const FLANK_DROP = 0.97;
 const NEAR_METERS = 10;
 const FLANK_CORE = 0.85;
 const FLANK_DARK = 0.02;
-function maskOtherWays(raster, otherWays, locations, scale) {
+// `endsAsJunctions` (drawing mode): a way ending within NEAR_METERS of the
+// line counts as a junction too. The line is new, so a way it will meet has
+// no shared vertex with it yet, and hiding its heat there leaves a dark gap.
+function maskOtherWays(raster, otherWays, locations, scale, endsAsJunctions = false) {
   const { width, height } = raster;
   const inner = SLIDE_DEFAULTS.otherWayMeters / scale,
     outer = SLIDE_DEFAULTS.otherWayFadeMeters / scale,
@@ -450,6 +453,15 @@ function maskOtherWays(raster, otherWays, locations, scale) {
       otherWays.some((way) => way.some((o) => o[0] === loc[0] && o[1] === loc[1]))
     )
     .map((loc) => project(loc, raster.zoom));
+  if (endsAsJunctions) {
+    const line = locations.map((loc) => project(loc, raster.zoom));
+    for (const way of otherWays)
+      for (const end of [way[0], way[way.length - 1]]) {
+        const p = project(end, raster.zoom);
+        if (line.some((a, k) => k && distanceToSegment(p, line[k - 1], a) <= NEAR_METERS / scale))
+          junctions.push(p);
+      }
+  }
   const weight = new Float32Array(width * height).fill(1);
   // Pixels within NEAR_METERS of another way (1), or further out within
   // otherWayFlankMeters (2), junctions included: the heat there may be that
@@ -731,6 +743,11 @@ const CORNER_GAP_METERS = 6;
 // edge is pressed against it (see traceSection).
 const TIGHT_EDGE_SHARE = 0.1;
 
+// Cost of crossing a cell of this heat density (see trace and slidePaths).
+function heatCost(density) {
+  return 0.06 + 8 * (1 - density) ** 2;
+}
+
 // Find the cheapest continuous grid path from `start` to `end` that stays
 // inside a corridor of `radius` pixels around the original segment
 // (`originalStart`/`originalEnd`). This is Dijkstra's algorithm over the
@@ -749,10 +766,6 @@ const TIGHT_EDGE_SHARE = 0.1;
 // Afterwards the path is validated for continuity: a long dark interior
 // stretch means the corridor crossed a gap instead of following a trail. Such
 // paths raise SLIDE_NO_SIGNAL so the caller can retry with a wider radius.
-function heatCost(density) {
-  return 0.06 + 8 * (1 - density) ** 2;
-}
-
 async function trace(raster, start, end, originalStart, originalEnd, radius, options) {
   if (!isCovered(raster, start) || !isCovered(raster, end)) {
     throw noSignal('Heatmap coverage is incomplete at an endpoint.');
@@ -945,6 +958,93 @@ async function trace(raster, start, end, originalStart, originalEnd, radius, opt
   return points;
 }
 
+// Slide drawing mode (#55): where a click lands. The nearest heat within
+// `radiusMeters`, then up the heat to the middle of its band, one pixel at a
+// time. null when there is no heat that close. The heat counts from half the
+// brightest within reach (CLICK_HEAT at most, CLICK_MIN_HEAT at least): a
+// faint trail where few people go is still a trail (lab, clicks 15 to 45 m
+// off with the heat 5 times fainter: 33% placed as clicked with a fixed
+// CLICK_HEAT, 3% this way; unchanged on normal heat).
+const CLICK_SNAP_METERS = 20;
+const CLICK_HEAT = 0.12;
+const CLICK_MIN_HEAT = 0.03;
+export function snapToHeat(loc, raster, radiusMeters = CLICK_SNAP_METERS) {
+  const scale = metersPerPixel(loc[1], raster.zoom);
+  const [px, py] = project(loc, raster.zoom).map(Math.round);
+  const heat = (x, y) => {
+    const i = (y - raster.y) * raster.width + (x - raster.x);
+    return x >= raster.x &&
+      y >= raster.y &&
+      x < raster.x + raster.width &&
+      y < raster.y + raster.height &&
+      raster.coverage[i]
+      ? raster.density[i]
+      : 0;
+  };
+  const r = Math.ceil(radiusMeters / scale);
+  let brightest = 0;
+  for (let dy = -r; dy <= r; dy++)
+    for (let dx = -r; dx <= r; dx++)
+      if (Math.hypot(dx, dy) <= r)
+        brightest = Math.max(brightest, heat(px + dx, py + dy));
+  if (brightest < CLICK_MIN_HEAT) return null;
+  const threshold = Math.min(CLICK_HEAT, Math.max(CLICK_MIN_HEAT, brightest / 2));
+  let best = null;
+  for (let dy = -r; dy <= r; dy++)
+    for (let dx = -r; dx <= r; dx++) {
+      const d = Math.hypot(dx, dy);
+      if (d <= r && heat(px + dx, py + dy) >= threshold && (!best || d < best.d))
+        best = { x: px + dx, y: py + dy, d };
+    }
+  if (!best) return null;
+  let { x, y } = best;
+  for (let step = 0; step < r; step++) {
+    let next = null;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++)
+        if (heat(x + dx, y + dy) > (next ? next.h : heat(x, y)))
+          next = { x: x + dx, y: y + dy, h: heat(x + dx, y + dy) };
+    if (!next) break;
+    ({ x, y } = next);
+  }
+  return unproject([x + 0.5, y + 0.5], raster.zoom);
+}
+
+// Slide drawing mode (#55): the longest stretch of `line` (locations) with no
+// heat under it or next to it, in metres. A section crossing dark ground is
+// not following a trail.
+export function longestDarkMeters(line, raster) {
+  const lit = (x, y) => {
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const px = x + dx - raster.x,
+          py = y + dy - raster.y;
+        if (px < 0 || py < 0 || px >= raster.width || py >= raster.height) continue;
+        const i = py * raster.width + px;
+        if (raster.coverage[i] && raster.density[i] >= CLICK_MIN_HEAT) return true;
+      }
+    return false;
+  };
+  let longest = 0,
+    run = 0;
+  for (let i = 1; i < line.length; i++) {
+    const a = project(line[i - 1], raster.zoom),
+      b = project(line[i], raster.zoom);
+    const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])));
+    const stepMeters =
+      (Math.hypot(b[0] - a[0], b[1] - a[1]) / steps) *
+      metersPerPixel(line[i][1], raster.zoom);
+    for (let k = 1; k <= steps; k++) {
+      const x = Math.floor(a[0] + ((b[0] - a[0]) * k) / steps),
+        y = Math.floor(a[1] + ((b[1] - a[1]) * k) / steps);
+      run = lit(x, y) ? 0 : run + stepMeters;
+      longest = Math.max(longest, run);
+    }
+  }
+  return longest;
+}
+
+// By @tjasz, from the CalTopo fork (snap-network.js), for Slide drawing mode (#55).
 // With no drawn line to constrain a corridor, all targets can share one
 // shortest-path tree on Slide's tracking surface and trapezoidal heat costs.
 export async function slidePaths(startLocation, targetLocations, raster, options = {}) {
@@ -1153,8 +1253,9 @@ function simplifyKeep(points, tolerance, raster) {
 //               caller), signal (AbortSignal), yield (async hook so long loops
 //               can repaint), onProgress (0..1), otherWays (nearby mapped
 //               roads and paths as arrays of [lon, lat], whose heat is
-//               ignored), plus the metre-based knobs documented in
-//               SLIDE_DEFAULTS.
+//               ignored), endsAsJunctions (drawing mode: other ways ending
+//               near the line count as junctions, see maskOtherWays), plus the
+//               metre-based knobs documented in SLIDE_DEFAULTS.
 //
 // Returns ordered records { loc, nodeIndex }: nodeIndex identifies the
 // original vertex a point came from, or null for a point Slide created.
@@ -1219,7 +1320,7 @@ export async function slideLine(locations, raster, options = {}) {
   // 1) Discovery surface: locally contrast-normalised density, without the
   //    heat of other mapped roads and paths.
   const own = options.otherWays?.length
-    ? maskOtherWays(raster, options.otherWays, locations, scale)
+    ? maskOtherWays(raster, options.otherWays, locations, scale, options.endsAsJunctions)
     : raster;
   const tracking = await trackingSurface(own, scale, options);
   const originals = locations.map((loc) => project(loc, raster.zoom));
@@ -2316,6 +2417,32 @@ function centreOnBand(records, raster, fixed, otherWays, locations, free = new M
   return out;
 }
 
+// A moved junction can land beyond the approach from its own road. The
+// final trace then doubles back through it. Check the actual fit, since
+// neighbouring points can change between placement and tracing.
+export function reversedJunctions(locations, result, movable, zoom) {
+  const turn = (a, b, c) => {
+    const [p, q, r] = [a, b, c].map((loc) => project(loc, zoom));
+    return turnDegrees([q[0] - p[0], q[1] - p[1]], [r[0] - q[0], r[1] - q[1]]);
+  };
+  let turns;
+  return result.flatMap(({ nodeIndex: i, loc }, k) => {
+    if (!movable.has(i) || !k || k === result.length - 1) return [];
+    if (loc.every((v, axis) => v === locations[i][axis])) return [];
+    const after = turn(result[k - 1].loc, loc, result[k + 1].loc);
+    if (after < 150) return [];
+    const before = turn(locations[i - 1], locations[i], locations[i + 1]);
+    if (after - before < 30) return [];
+    // Ignore tiny hooks that normal vertex cleanup already removes.
+    if (!turns) {
+      const points = result.map((p) => project(p.loc, zoom));
+      const reach = TIP_NEAR_METERS / metersPerPixel(loc[1], zoom);
+      turns = turnsAlong(points, distancesAlong(points), reach);
+    }
+    return turns[k] >= 150 ? [i] : [];
+  });
+}
+
 export async function slideLineTwice(locations, raster, options = {}) {
   // Fixed vertices that may move settle first: the trace and the smoothing take
   // the line's shape from its fixed vertices, so moving them afterwards leaves
@@ -2392,11 +2519,22 @@ export async function slideLineTwice(locations, raster, options = {}) {
       if (sampleDensity(raster, project(settled[i], raster.zoom)) < MOVE_FIXED_MIN_HEAT)
         settled[i] = locations[i];
     // The other ways share those vertices, and move with them.
-    const movedTo = new Map(locations.map((loc, i) => [loc.join(), settled[i]]));
-    const otherWays = (options.otherWays || []).map((way) =>
-      way.map((loc) => movedTo.get(loc.join()) ?? loc)
-    );
-    return slideLineTwice(settled, raster, { ...options, movableIndices: [], otherWays });
+    const fit = () => {
+      const movedTo = new Map(locations.map((loc, i) => [loc.join(), settled[i]]));
+      const otherWays = (options.otherWays || []).map((way) =>
+        way.map((loc) => movedTo.get(loc.join()) ?? loc)
+      );
+      return slideLineTwice(settled, raster, { ...options, movableIndices: [], otherWays });
+    };
+    const fitted = await fit();
+    const reversed = reversedJunctions(locations, fitted, movableNodes, raster.zoom);
+    if (!reversed.length) return fitted;
+    // Retry once with only the offending junctions pinned. Rebuild connected
+    // ways too, so the rejected positions do not influence the trace.
+    for (const i of reversed) settled[i] = locations[i];
+    const retraced = await fit();
+    retraced.heldJunctions = reversed;
+    return retraced;
   }
   const half = (offset) => (value) => options.onProgress?.(offset + value / 2);
   let first = await slideLine(locations, raster, { ...options, onProgress: half(0) });
@@ -2624,6 +2762,8 @@ export async function slideLineTwice(locations, raster, options = {}) {
     }
   }
   const result = centreOnBand(smoothed, raster, fixed, otherWays, locations, free);
+  if (!options.findingPlaces && !options.endsAsJunctions)
+    result.ambiguous = guardSwitchbacks(locations, smoothed, result, raster);
   result.skipped = first.skipped;
   return result;
 }
@@ -2663,21 +2803,23 @@ function distancesAlong(points) {
   return along;
 }
 
+function pointAlong(points, along, distance) {
+  if (distance <= 0) return points[0];
+  if (distance >= along[along.length - 1]) return points[points.length - 1];
+  let k = 1;
+  while (along[k] < distance) k++;
+  const t = (distance - along[k - 1]) / (along[k] - along[k - 1] || 1);
+  return [
+    points[k - 1][0] + (points[k][0] - points[k - 1][0]) * t,
+    points[k - 1][1] + (points[k][1] - points[k - 1][1]) * t,
+  ];
+}
+
 // How sharply `points` (pixels) turns at each of its points: the turn between
 // the chords to the points `span` (pixels) behind and ahead along the line, or
 // 0 within `span` of either end. `along` is distancesAlong(points).
 function turnsAlong(points, along, span) {
-  const at = (distance) => {
-    if (distance <= 0) return points[0];
-    if (distance >= along[along.length - 1]) return points[points.length - 1];
-    let k = 1;
-    while (along[k] < distance) k++;
-    const t = (distance - along[k - 1]) / (along[k] - along[k - 1] || 1);
-    return [
-      points[k - 1][0] + (points[k][0] - points[k - 1][0]) * t,
-      points[k - 1][1] + (points[k][1] - points[k - 1][1]) * t,
-    ];
-  };
+  const at = (distance) => pointAlong(points, along, distance);
   return points.map((p, k) => {
     if (along[k] < span || along[k] > along[along.length - 1] - span) return 0;
     const a = at(along[k] - span),
@@ -2707,6 +2849,66 @@ function hairpinTips(points, scale) {
       ? [k]
       : []
   );
+}
+
+// A weak ridge beside a junction can pull two successive turns back over
+// the same trail. Only intervene when the pair adds a substantial detour.
+// Distinct bands have a dip between the two legs, even on a faint trail.
+export function guardSwitchbacks(locations, smoothed, result, raster) {
+  const scale = metersPerPixel(locations[0][1], raster.zoom);
+  const pixels = (loc) => project(loc, raster.zoom);
+  const points = result.map((p) => pixels(p.loc));
+  const tips = hairpinTips(points, scale);
+  if (tips.length < 2) return 0;
+  const along = distancesAlong(points);
+  const drawn = locations.map(pixels);
+  const original = distancesAlong(drawn);
+  const before = smoothed.map((p) => pixels(p.loc));
+  const earlier = distancesAlong(before);
+  const indices = new Map();
+  smoothed.forEach(({ nodeIndex }, k) => {
+    if (nodeIndex !== null) indices.set(nodeIndex, k);
+  });
+  const reach = TIP_NEAR_METERS / scale;
+  const span = TIP_FAR_METERS / scale;
+  const distinct = (tip) => {
+    const a = pointAlong(points, along, along[tip] - reach);
+    const b = pointAlong(points, along, along[tip] + reach);
+    const middle = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const weaker = Math.min(sampleDensity(raster, a), sampleDensity(raster, b));
+    return weaker > ROUTE_MIN_HEAT && sampleDensity(raster, middle) < weaker * TIP_EDGE_DIP;
+  };
+  // Work backwards so replacing one section leaves earlier indices valid.
+  let originalTips, earlierTips;
+  let limit = result.length, restored = 0;
+  for (let t = tips.length - 1; t > 0; t--) {
+    const left = tips[t - 1], right = tips[t];
+    if (right >= limit || along[right] - along[left] > 3 * span || distinct(left) || distinct(right)) continue;
+    let lo = left, hi = right;
+    while (lo > 0 && (along[left] - along[lo] < span || !indices.has(result[lo].nodeIndex))) lo--;
+    while (hi < limit && (along[hi] - along[right] < span || !indices.has(result[hi].nodeIndex))) hi++;
+    if (hi >= limit) continue;
+    const a = result[lo].nodeIndex, b = result[hi].nodeIndex;
+    const length = original[b] - original[a];
+    if (along[hi] - along[lo] < Math.max(1.5 * length, length + 2 * reach)) continue;
+    const start = indices.get(a), end = indices.get(b);
+    // Two mapped hairpins can legitimately lengthen on a tight trail.
+    originalTips ??= hairpinTips(drawn, scale);
+    const oldTips = originalTips.filter((k) => k > a && k < b);
+    if (oldTips.length >= 2) continue;
+    earlierTips ??= hairpinTips(before, scale);
+    const newTips = earlierTips.filter((k) => k > start && k < end);
+    // Centring alone stretched the bend: keep the earlier fit. If the fit
+    // already added a reversal or a detour, retain the mapped nodes instead.
+    let replacement = smoothed.slice(start, end + 1);
+    if (newTips.length > oldTips.length || earlier[end] - earlier[start] > 1.25 * length) {
+      replacement = locations.slice(a, b + 1).map((loc, i) => ({ loc, nodeIndex: a + i }));
+      restored++;
+    }
+    result.splice(lo, hi - lo + 1, ...replacement);
+    limit = lo;
+  }
+  return restored;
 }
 
 // For a drawn line (locations), a function giving how sharply it turns near a

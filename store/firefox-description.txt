@@ -29,13 +29,25 @@ To enable the Strava Heatmap in the iD editor:
 Snap a roughly drawn line onto the heatmap trail:
 
 1. Enable a Strava Heatmap overlay and log into Strava with the extension.
+   Use Follow Heatmap in the toolbar to choose the activity for Slide, Heatmap (4) and Continue along heatmap (Shift + A). To use a grayed-out activity, press B and check it under Overlays. iD remembers your choice across sessions. If you uncheck it, the first checked layer is used. Shift + H and Shift + Q can hide the heatmap without changing your selection. The palette swatch dims while the heatmap is hidden.
 2. Draw a rough line along the trail, or select an existing one. It can start and end on other roads or paths: the line is traced into those junctions.
 3. Press Shift + S, or right-click the line and choose Slide. To slide only part of a way, select two or more of its points instead.
-4. If several Strava overlays are enabled, choose the activity to follow.
-5. Review the result before saving. One Undo restores the original line.
+4. Review the result before saving. One Undo restores the original line.
 
-Tagged nodes (gates, fords…), relation members and the ends of a partly selected way stay in place. Parts without a usable heatmap trail are left as drawn.
+Points tagged only with source can move and keep their tags. Review sharp bends marked with dashed orange rings. Slide reports protected nodes and keeps junctions in place to avoid doubling back. Ambiguous bends and gaps in heat may stay as drawn.
 Demo and known limits: https://github.com/julcnx/strava-heatmap-extension#strava-slide-id
+
+=== Drawing along the heatmap (iD editor) ===
+
+Draw a new line along the heatmap trail, click by click:
+
+1. Click Heatmap next to Point, Line and Area, or press 4.
+2. Click along the trail: each click close to the heat lands on the middle of the trail, and the line between clicks follows it. A click with no heat nearby, or no trail from the previous point, adds no point: use Line for paths off the heatmap.
+3. Finish as with iD's Line (Enter or Esc). Each click is one Undo step.
+
+To extend an existing line, select its end point and press Shift + A, or right-click it and choose Continue along heatmap.
+
+With several overlays enabled, check Follow Heatmap before starting or continuing a line. Finish or cancel drawing to change it. Keep that overlay checked for automatic adjustments when dragging points.
 
 === GPX.studio editor ===
 
@@ -46,6 +58,8 @@ To enable the Strava Heatmap in GPX.studio:
 3. Choose a Strava Heatmap overlay from the list.
 4. If you see "Log in to Strava" on the map, click the gray extension icon to authenticate.
 5. Once logged in, use the extension icon to configure, reorder, or delete heatmap layers by activity and color.
+
+Right-click the extension icon and choose Open in Strava to open the Global Heatmap in a new tab. In iD and gpx.studio, the link uses the map location and scale from the address bar when available. Each selected heatmap opens in its own tab with its activity and color. For Blue-Red, Strava uses its default color.
 
 === Help ===
 

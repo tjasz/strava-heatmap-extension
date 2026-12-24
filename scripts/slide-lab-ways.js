@@ -82,7 +82,8 @@ window.SLIDE_LAB_WAYS = [
   "name": "path",
   "tags": [
    "jump",
-   "wontfix"
+   "wontfix",
+   "fixed"
   ]
  },
  {
@@ -297,6 +298,20 @@ window.SLIDE_LAB_WAYS = [
   "name": "Flattop Sunnyside Trail: junction node 156 drawn 7 m off (#43 ChugachMTB)",
   "tags": [
    "junction",
+   "fixed"
+  ]
+ },
+ {
+  "id": "154920791",
+  "name": "Unclassified concrete road (#43 rene78)",
+  "tags": [
+   "fixed"
+  ]
+ },
+ {
+  "id": "231410749",
+  "name": "Screamin' Jack: north end (#43 pdxvr)",
+  "tags": [
    "fixed"
   ]
  }

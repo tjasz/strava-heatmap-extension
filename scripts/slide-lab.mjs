@@ -6,9 +6,15 @@
 //   npm run slide-lab -- 223115682 438832711 → render .slide-lab/out/<id>.png
 //
 //   npm run slide-lab:check [-- ids]       → slide every way of the lab list (or
-//                                            the given ones) and compare with
+//                                            the given ones) as iD does, junctions
+//                                            moving, and compare with
 //                                            scripts/slide-lab-snapshots.json
 //   npm run slide-lab:accept [-- ids]      → record the current results there
+//
+//   npm run slide-lab -- --clicks [ids]    → Slide drawing mode (#55): rough clicks
+//                                            on each lab way (or the given ones),
+//                                            routed along the heat, rendered to
+//                                            .slide-lab/clicks/<id>.png
 //
 // Options: --activity=run (default all), --dump (print points in PNG pixels),
 // --move-ends (let fixed nodes move, see slide()), --once (one Slide pass,
@@ -39,14 +45,18 @@ import {
   SLIDE_DEFAULTS,
   slideLine,
   slideLineTwice,
+  slidePaths,
+  snapToHeat,
+  unproject,
 } from '../src/clients/www.openstreetmap.org/slide/algorithm.js';
 import {
   cleanSlideResult,
   createSlideAction,
-  fixedIndices,
+  slideConstraints,
+  restoreSourceNodes,
+  sharpSlideBends,
   getSlideSelection,
   isStructure,
-  movableFixedIndices,
 } from '../src/clients/www.openstreetmap.org/slide/action.js';
 import { loadSlideTiles } from '../src/clients/www.openstreetmap.org/slide/tiles.js';
 import { PALETTES } from '../src/clients/common/palettes.js';
@@ -56,6 +66,9 @@ const PORT = 8765;
 const USER_AGENT = 'strava-heatmap-extension slide-lab';
 
 // --- Strava tiles: disk cache in front of fetch --------------------------------
+
+const stravaTileURL = (activity, z, x, y) =>
+  `https://content-a.strava.com/identified/globalheat/${activity}/grayscale/${z}/${x}/${y}.png?v=20&missing=empty`;
 
 const tileFile = (activity, z, x, y) =>
   path.join(DIR, 'tiles', activity, `${z}`, `${x}`, `${y}.png`);
@@ -87,7 +100,7 @@ async function stravaTile(activity, z, x, y) {
     missing?.push({ activity, z, x, y });
     return undefined;
   }
-  const url = `https://content-a.strava.com/identified/globalheat/${activity}/grayscale/${z}/${x}/${y}.png?v=20&missing=empty`;
+  const url = stravaTileURL(activity, z, x, y);
   const response = await originalFetch(url, { headers: { Cookie: cookies() } });
   if (response.status === 404 || response.status === 410) {
     saveTile(activity, z, x, y, null);
@@ -218,11 +231,9 @@ async function loadGraph(wayId) {
 
 // --- Slide pipeline (mirrors index.js) -----------------------------------------
 
-// The line's first and last points stay fixed, like in index.js. `moveEnds`:
-// fixed nodes may move to the middle of the band (see movableFixedIndices),
-// as in iD; off, they stay, as in 0.15.
-export async function slide(wayId, activity, { moveEnds = false, once = false } = {}) {
-  const started = Date.now();
+// The way, its graph, the other highways nearby and the heat raster, loaded
+// like index.js does.
+export async function prepare(wayId, activity) {
   const graph = await loadGraph(wayId);
   const selection = getSlideSelection(graph, [`w${wayId}`]);
   if (!selection) throw new Error('Slide does not support this way (area, repeated node…).');
@@ -260,8 +271,7 @@ export async function slide(wayId, activity, { moveEnds = false, once = false } 
         Math.max(...locs.map((l) => l[1])) >= box[1]
     );
   const source = {
-    url: ([x, y, z]) =>
-      `https://content-a.strava.com/identified/globalheat/${activity}/grayscale/${z}/${x}/${y}.png?v=20&missing=empty`,
+    url: ([x, y, z]) => stravaTileURL(activity, z, x, y),
   };
   const signal = new AbortController().signal;
   missing = [];
@@ -276,14 +286,24 @@ export async function slide(wayId, activity, { moveEnds = false, once = false } 
     if (tiles.length) throw new MissingTiles(wanted.length ? wanted : tiles);
   }
   const raster = createHeatmapRaster(loaded.tiles, loaded.zoom, loaded.bounds);
+  return { graph, selection, locations, others, raster, signal };
+}
+
+// The line's first and last points stay fixed, like in index.js. `moveEnds`:
+// fixed nodes may move to the middle of the band (see movableFixedIndices),
+// as in iD; off, they stay, as in 0.15.
+export async function slide(wayId, activity, { moveEnds = false, once = false } = {}) {
+  const started = Date.now();
+  const { graph, selection, locations, others, raster, signal } = await prepare(wayId, activity);
   const last = selection.nodes.length - 1;
-  const fixed = [...new Set([0, last, ...fixedIndices(graph, selection)])];
-  const result = await (once ? slideLine : slideLineTwice)(locations, raster, {
+  const { fixedIndices: fixed, movableIndices, free, protectedCount } = slideConstraints(graph, selection, () => moveEnds);
+  const fitted = await (once ? slideLine : slideLineTwice)(locations, raster, {
     fixedIndices: fixed,
-    movableIndices: moveEnds ? movableFixedIndices(graph, selection) : [],
+    movableIndices,
     otherWays: others.map((other) => other.locs),
     signal,
   });
+  const result = restoreSourceNodes(selection.nodes, fitted, free);
   const cleaned = cleanSlideResult(graph, selection, result);
   // The edit iD would make: its safety checks refuse some results.
   let refused = null;
@@ -312,7 +332,7 @@ export async function slide(wayId, activity, { moveEnds = false, once = false } 
     fixed.map((i) => {
       const node = selection.nodes[i];
       const why = [];
-      if (i === 0 || i === last) why.push('Line end: ends stay in place for now');
+      if (i === 0 || i === last) why.push('Line end');
       const tags = Object.entries(node.tags).map(([k, v]) => `${k}=${v}`);
       if (tags.length) why.push(`Tagged node: ${tags.join(', ')}`);
       // An untagged way takes its meaning from its relations (a boundary, an
@@ -327,6 +347,8 @@ export async function slide(wayId, activity, { moveEnds = false, once = false } 
       const relations = graph.parentRelations(node);
       if (relations.length)
         why.push(`Member of ${relations.map((r) => `${name(r)} (relation ${r.id})`).join(', ')}`);
+      if (fitted.heldJunctions?.includes(i)) why.push('Kept in place to avoid doubling back');
+      else if (movableIndices.includes(i)) why.push('May move onto heat');
       return [i, why];
     })
   );
@@ -337,6 +359,8 @@ export async function slide(wayId, activity, { moveEnds = false, once = false } 
     original: locations,
     fixed,
     fixedWhy,
+    heldJunctions: fitted.heldJunctions || [],
+    bends: sharpSlideBends(selection, cleaned, fixed),
     result: cleaned.map((p) => ({ loc: p.loc, nodeIndex: p.nodeIndex })),
     movedJunctions,
     raw: result.map((p) => ({ loc: p.loc, nodeIndex: p.nodeIndex })),
@@ -346,7 +370,9 @@ export async function slide(wayId, activity, { moveEnds = false, once = false } 
       pointsBefore: locations.length,
       pointsAfter: cleaned.length,
       fixed: fixed.length,
+      protectedCount,
       skipped: result.skipped || 0,
+      ambiguous: fitted.ambiguous || 0,
       movedJunctions: movedJunctions.length,
       alongOther: cleaned.alongOther || 0,
       refused,
@@ -529,6 +555,10 @@ export function renderView(run, bbox, width, height) {
   }
   line(run.result.map((p) => p.loc), [125, 255, 58], 1.5);
   for (const p of run.result) dot(...toPx(p.loc), 5, [125, 255, 58], 1.5);
+  // Drawing mode: routed sections, and the ones that failed as red dashes.
+  for (const section of run.routed || [])
+    line(section.locs, section.error ? [255, 40, 40] : [125, 255, 58], 1.5, section.error ? 5 : 0);
+  for (const loc of run.clicks || []) dot(...toPx(loc), 9, [255, 255, 255], 2.5);
   for (const i of run.fixed) dot(...toPx(run.original[i]), 9, [255, 255, 255], 2.5);
   for (const { from, to } of run.movedJunctions) {
     line([from, to], [255, 220, 0], 1.5);
@@ -592,7 +622,8 @@ async function snapshots(ids, accept) {
     const label = `${id}${name ? ` (${name})` : ''}`;
     let run;
     try {
-      run = await slide(id, activity);
+      // As in iD: road and path junctions and free ends may move.
+      run = await slide(id, activity, { moveEnds: true });
     } catch (error) {
       console.log(`ERROR    ${label}: ${error.tiles ? 'heatmap tiles missing, open it in the lab page once' : error.message}`);
       changes++;
@@ -602,7 +633,9 @@ async function snapshots(ids, accept) {
       original: run.original.map(rounded),
       result: run.result.map((p) => rounded(p.loc)),
       skipped: run.stats.skipped,
+      ...(run.stats.ambiguous ? { ambiguous: run.stats.ambiguous } : {}),
       alongOther: run.stats.alongOther,
+      refused: run.stats.refused,
     };
     if (accept) {
       stored[id] = current;
@@ -625,8 +658,12 @@ async function snapshots(ids, accept) {
     if (worst.d > CHANGE_METERS) notes.push(`moved up to ${worst.d.toFixed(1)} m`);
     if (before.skipped !== current.skipped)
       notes.push(`left as drawn ${before.skipped} → ${current.skipped}`);
+    if ((before.ambiguous || 0) !== (current.ambiguous || 0))
+      notes.push(`ambiguous bends ${before.ambiguous || 0} → ${current.ambiguous || 0}`);
     if (before.alongOther !== current.alongOther)
       notes.push(`along other ${before.alongOther} → ${current.alongOther}`);
+    if ((before.refused ?? null) !== current.refused)
+      notes.push(`iD refuses: ${before.refused ?? 'no'} → ${current.refused ?? 'no'}`);
     if (!notes.length) {
       console.log(`ok       ${label}`);
       continue;
@@ -706,6 +743,186 @@ async function compared(wayId, activity, options, ref) {
   }
 }
 
+// --- Drawing mode (#55): clicks routed along the heat ------------------------------
+
+// A mapper's rough clicks: the drawn vertex nearest every CLICK_SPACING_METERS
+// along the way, and its two ends.
+const CLICK_SPACING_METERS = 150;
+
+const groundMeters = (a, b) =>
+  Math.hypot(
+    (b[0] - a[0]) * 111320 * Math.cos((a[1] * Math.PI) / 180),
+    (b[1] - a[1]) * 110540
+  );
+
+// The user's idea: snap each click to the middle of the nearest heat, then
+// Slide the straight line through the snapped clicks as usual (all clicks
+// fixed, so the line keeps going through them).
+// `route`: first route between the snapped clicks with slidePaths(), keeping a
+// vertex every ROUTE_VERTEX_METERS, so Slide's corridor follows the trail's
+// bends between clicks instead of their straight chord.
+const ROUTE_VERTEX_METERS = 15;
+export async function slideClicks(clicks, raster, others, signal, route = false) {
+  // A click on another way's vertex is iD snapping to it: it stays there.
+  const onOtherWay = (loc) =>
+    others.some((other) => other.locs.some((o) => o[0] === loc[0] && o[1] === loc[1]));
+  const snapped = clicks.map((loc) => (onOtherWay(loc) ? loc : snapToHeat(loc, raster) || loc));
+  let line = snapped,
+    fixed = snapped.map((_, i) => i);
+  if (route) {
+    line = [snapped[0]];
+    fixed = [0];
+    for (const click of snapped.slice(1)) {
+      try {
+        const [path] = await slidePaths(line.at(-1), [click], raster, { signal });
+        let last = line.at(-1);
+        for (const point of path.points.slice(1, -1)) {
+          const loc = unproject(point, raster.zoom);
+          if (groundMeters(last, loc) >= ROUTE_VERTEX_METERS && groundMeters(loc, click) >= ROUTE_VERTEX_METERS / 2)
+            line.push((last = loc));
+        }
+      } catch {
+        // No route: Slide gets the straight segment, as without routing.
+      }
+      fixed.push(line.length);
+      line.push(click);
+    }
+  }
+  const result = await slideLineTwice(line, raster, {
+    fixedIndices: fixed,
+    otherWays: others.map((other) => other.locs),
+    endsAsJunctions: true,
+    signal,
+  });
+  return { snapped, locs: result.map((p) => p.loc), skipped: result.skipped || 0 };
+}
+
+// Each click is routed from the end of the previous section with slidePaths(),
+// as the drawing mode would. Nothing else runs yet: no band centre, no smoothing.
+// `mode: 'slide'` instead snaps the clicks and slides through them (slideClicks).
+export async function routeClicks(wayId, activity, mode = 'route') {
+  const { locations, others, raster, signal } = await prepare(wayId, activity);
+  const clicks = [locations[0]];
+  let along = 0;
+  for (let i = 1; i < locations.length - 1; i++) {
+    along += groundMeters(locations[i - 1], locations[i]);
+    if (along >= clicks.length * CLICK_SPACING_METERS) clicks.push(locations[i]);
+  }
+  clicks.push(locations.at(-1));
+  along += groundMeters(locations.at(-2), locations.at(-1));
+  if (mode === 'steps') {
+    // As in iD: each click slides only the section from the previous click.
+    const whole = await slideClicks(clicks, raster, others, signal);
+    const line = [whole.snapped[0]];
+    const times = [];
+    let skipped = 0,
+      straight = 0,
+      routed = 0;
+    for (let k = 1; k < clicks.length; k++) {
+      const started = Date.now();
+      try {
+        let section;
+        try {
+          section = await slideClicks([line.at(-1), clicks[k]], raster, others, signal);
+        } catch (error) {
+          if (error.code !== 'SLIDE_NO_SIGNAL') throw error;
+          // As draw.js: beyond Slide's corridor, route along the heat, then slide.
+          section = await slideClicks([line.at(-1), clicks[k]], raster, others, signal, true);
+          routed++;
+        }
+        skipped += section.skipped;
+        line.push(...section.locs.slice(1));
+      } catch (error) {
+        if (error.code !== 'SLIDE_NO_SIGNAL') throw error;
+        // No heat along this section: a straight segment, as iD draws it.
+        straight++;
+        line.push(whole.snapped[k]);
+      }
+      times.push(Date.now() - started);
+    }
+    return {
+      wayId,
+      raster,
+      others,
+      original: locations,
+      clicks: whole.snapped,
+      routed: [],
+      result: line.map((loc) => ({ loc })),
+      previous: whole.locs,
+      fixed: [],
+      movedJunctions: [],
+      stats: {
+        clicks: clicks.length,
+        leftAsDrawn: skipped,
+        straight,
+        routed,
+        // Where sliding click by click differs from sliding the whole line.
+        furthestFromWhole: +furthest(line, whole.locs).d.toFixed(1),
+        points: line.length,
+        wholePoints: whole.locs.length,
+        msPerClick: Math.round(times.reduce((a, b) => a + b, 0) / times.length),
+        msMaxClick: Math.max(...times),
+      },
+    };
+  }
+  if (mode === 'slide' || mode === 'both') {
+    const slid = await slideClicks(clicks, raster, others, signal, mode === 'both');
+    return {
+      wayId,
+      raster,
+      others,
+      original: locations,
+      clicks: slid.snapped,
+      routed: [],
+      result: slid.locs.map((loc) => ({ loc })),
+      fixed: [],
+      movedJunctions: [],
+      stats: {
+        length: Math.round(along),
+        clicks: clicks.length,
+        unsnapped: slid.snapped.filter((loc, i) => loc === clicks[i]).length,
+        leftAsDrawn: slid.skipped,
+        furthestFromDrawn: +furthest(slid.locs, locations).d.toFixed(1),
+        points: slid.locs.length,
+      },
+    };
+  }
+  const routed = [];
+  let from = clicks[0];
+  for (const click of clicks.slice(1)) {
+    try {
+      const [path] = await slidePaths(from, [click], raster, { signal });
+      const locs = path.points.map((point) => unproject(point, raster.zoom));
+      routed.push({ locs });
+      from = locs.at(-1);
+    } catch (error) {
+      routed.push({ locs: [from, click], error: error.message });
+      from = click;
+    }
+  }
+  const route = routed.flatMap((section, i) => (i ? section.locs.slice(1) : section.locs));
+  return {
+    wayId,
+    raster,
+    others,
+    original: locations,
+    clicks,
+    routed,
+    result: [],
+    fixed: [],
+    movedJunctions: [],
+    stats: {
+      length: Math.round(along),
+      clicks: clicks.length,
+      failed: routed.filter((section) => section.error).length,
+      // How far the route strays from the drawn line: a jump to another band
+      // or a cut switchback shows up here.
+      furthestFromDrawn: +furthest(route, locations).d.toFixed(1),
+      points: route.length,
+    },
+  };
+}
+
 // --- CLI and web page ------------------------------------------------------------
 
 const args = process.argv.slice(2);
@@ -717,6 +934,31 @@ const main = import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (!main) {
   // Nothing to run.
+} else if (args.some((a) => a.startsWith('--clicks'))) {
+  // --clicks=slide: the snap-then-Slide variant; --clicks=both: snap, route, then
+  // Slide; --clicks=steps: snap-then-Slide click by click (lime), against the
+  // whole line at once (cyan).
+  const mode = args.find((a) => a.startsWith('--clicks')).split('=')[1] || 'route';
+  const outDir = path.join(DIR, mode === 'route' ? 'clicks' : `clicks-${mode}`);
+  fs.mkdirSync(outDir, { recursive: true });
+  for (const { id, name } of wayIds.length ? wayIds.map((id) => ({ id })) : labWays()) {
+    const label = `${id}${name ? ` (${name})` : ''}`;
+    try {
+      const run = await routeClicks(id, activity, mode);
+      const all = [...run.original, ...run.routed.flatMap((section) => section.locs), ...run.result.map((p) => p.loc)];
+      const lons = all.map((l) => l[0]),
+        lats = all.map((l) => l[1]);
+      const pad = 0.0002;
+      const bbox = [Math.min(...lons) - pad, Math.min(...lats) - pad, Math.max(...lons) + pad, Math.max(...lats) + pad];
+      const height = Math.round((1200 * (bbox[3] - bbox[1])) / ((bbox[2] - bbox[0]) * Math.cos((lats[0] * Math.PI) / 180)));
+      const file = path.join(outDir, `${id}.png`);
+      fs.writeFileSync(file, renderView(run, bbox, 1200, Math.max(64, Math.min(1400, height))));
+      const errors = [...new Set(run.routed.filter((s) => s.error).map((s) => s.error))];
+      console.log(`${label}: ${JSON.stringify(run.stats)}${errors.length ? `\n         ${errors.join('\n         ')}` : ''}`);
+    } catch (error) {
+      console.log(`ERROR    ${label}: ${error.tiles ? 'heatmap tiles missing, open it in the lab page once' : error.message}`);
+    }
+  }
 } else if (args.includes('--check') || args.includes('--accept')) {
   await snapshots(wayIds, args.includes('--accept'));
 } else if (wayIds.length) {
@@ -791,9 +1033,23 @@ if (!main) {
           res.writeHead(200, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify(PALETTES));
         } else if (
-          req.method === 'POST' &&
+          (req.method === 'POST' || req.method === 'GET') &&
           (m = url.pathname.match(/^\/tile\/(\w+)\/(\d+)\/(\d+)\/(\d+)\.png$/))
         ) {
+          // The background should show the same pixels used for fitting.
+          // Outside the cache, let the browser load the tile as before.
+          if (req.method === 'GET') {
+            const file = tileFile(...m.slice(1));
+            res.setHeader('Cache-Control', 'no-store');
+            if (fs.existsSync(file)) {
+              res.writeHead(200, { 'Content-Type': 'image/png' });
+              res.end(fs.readFileSync(file));
+            } else {
+              res.writeHead(302, { Location: stravaTileURL(...m.slice(1)) });
+              res.end();
+            }
+            return;
+          }
           // Uploaded by the page; an empty body means Strava has no tile there.
           const chunks = [];
           for await (const chunk of req) chunks.push(chunk);

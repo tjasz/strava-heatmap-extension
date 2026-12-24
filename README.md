@@ -199,6 +199,8 @@ To enable the Strava Heatmap in the iD editor:
 5. After logging in, use the extension icon to configure heatmap layers: choose activity type and color, and manage layer order or deletion.
 6. In the editor, press Shift + Q to toggle all overlays (including the heatmap), Shift + H to toggle only the heatmap, and Shift + W to toggle data visibility.
 
+Right-click the extension icon and choose Open in Strava to open the Global Heatmap in a new tab. In iD and gpx.studio, the link uses the map location and scale from the address bar when available. Each selected heatmap opens in its own tab with its activity and color. For Blue-Red, Strava uses its default color.
+
 ### Strava Slide (iD)
 
 https://github.com/user-attachments/assets/0b53814f-94b8-4ed1-9380-0b048f3b9e37
@@ -209,18 +211,19 @@ Personal layers use zoom-14 tiles; Global and Weekly layers use zoom-15 tiles,
 independent of the displayed map zoom.
 
 1. Log into Strava with the extension and enable a Strava heatmap overlay.
+   Use Follow Heatmap in the toolbar to choose the activity for Slide, Heatmap (4) and Continue along heatmap (Shift + A). To use a grayed-out activity, press B and check it under Overlays. iD remembers your choice across sessions. If you uncheck it, the first checked layer is used. Shift + H and Shift + Q can hide the heatmap without changing your selection. The palette swatch dims while the heatmap is hidden.
 2. Draw a rough line along the trail, or select an existing line. It can start and end on other roads or paths: the line is traced into those junctions.
 3. Press **Shift + S** (also right after drawing), or right-click the selected line and choose **Slide**.
    To slide only part of a way, select two or more of its points instead.
-4. If several Strava overlays are enabled, choose the activity to follow.
-5. Review the result before saving. Use iD's normal **Undo** to restore the original line.
+4. Review the result before saving. Use iD's normal **Undo** to restore the original line.
 
 What Slide changes:
 
-- Junctions with other roads and paths, and the line's free ends, move onto the middle of the heat band too. A road or path ending at the junction follows it; one passing through keeps its course, the junction only sliding along it.
-- Tagged nodes (fords, gates, crossings…), relation members, junctions with anything other than a road or path (a stream, a boundary…), junctions connected to features hidden in iD and the ends of a partly selected way stay in place: to move one, disconnect it or move it by hand first.
+- Junctions with other roads and paths, and the line's free ends, move onto the middle of the heat band too. A road or path ending at the junction follows it; one passing through keeps its course, the junction only sliding along it. If a move creates a near-reversal, Slide retries with that junction in its original position.
+- Points tagged only with `source` can follow the heatmap and keep their IDs and tags. Review any sharp bends marked with dashed orange rings. Adjust the points by hand or undo Slide.
+- Other tagged nodes (fords, gates, crossings…), relation members, junctions with anything other than a road or path (a stream, a boundary…), junctions connected to features hidden in iD and the ends of a partly selected way stay in place. Slide reports how many protected nodes it kept in place. Review their positions before moving them by hand.
 - Where the line meets another road or path, it does not run along it. The heat of other mapped roads and paths is ignored, so a stronger parallel trail does not pull the line onto it.
-- Sections with no usable heatmap trail are left as drawn, and the rest is slid. A message tells you how many.
+- Where Slide adds a sharp reversal and a long detour without clear heat for both legs, it tries the earlier fit or keeps the mapped bend. Sections with no usable heatmap trail stay as drawn. A message tells you how many.
 - Near-duplicate points, tiny kinks and spikes are removed. Only untagged nodes not used by anything else are ever deleted.
 - Bridges and tunnels themselves are not slid.
 
@@ -231,6 +234,23 @@ Feedback and test cases are collected in [#43](https://github.com/julcnx/strava-
 - **Parallel trails:** the heat within a few metres of other mapped roads and paths is ignored, and a section that would detour onto another heat trace is left as drawn. A point drawn closer to a stronger trail than to its own can still snap onto it. Workaround: Undo and slide only the sections around it (select two points: the selected end points stay in place), then fix that part by hand. Next step: snap to the closest trail rather than the strongest.
 - **Tight switchbacks:** where the legs of a tight switchback merge into one band of heat, the heat cannot show the tip, so Slide places it from the band's shape, near the end of the band. It can still land a few metres off. Workaround: slide the line up to the switchback and from it (select two points), or move the tip by hand.
 - **"Slide needs too many tiles":** the box around the line must fit in 16 heatmap tiles (about 4 × 4 km, less at high latitudes), so long or diagonal lines are refused. Workaround: select two points and slide the line in sections.
+
+### Drawing along the heatmap (iD)
+
+https://github.com/user-attachments/assets/e42c9026-0349-4136-8ccc-fe881948cbab
+
+Draw a new line straight along the heatmap trail, click by click, instead of drawing it roughly and sliding it.
+
+1. Log into Strava with the extension and enable a Strava heatmap overlay.
+2. Click **Heatmap** next to Point, Line and Area, or press **4**.
+3. Click along the trail. A click close to the heat (about 50 pixels on screen) lands on the middle of the trail, and the line from the previous click follows the trail, even where it bends far from the straight line between the two clicks. A click adds no point, and shows a message, when there is no heat near it, or no heatmap trail from the previous point (the line would cross more than about 50 m of ground with no heat): to map a path with no heat, use iD's **Line**, or **Continue** (A). Clicks on an existing point or line need no heat under them, but the line to them must follow a trail.
+4. Finish as with iD's Line: click the last point again, or press **Enter** or **Esc**. **Backspace** removes the last click.
+
+To extend an existing line along the heatmap, select its end point, then press **Shift + A** or right-click it and choose **Continue along heatmap**.
+
+Each click is one Undo step. Until you reload the page, dragging a point of a line you drew this way slides the line again on both sides of it, in the same Undo step. Lines already on the map are only changed by Slide (**Shift + S**).
+
+With several overlays enabled, check Follow Heatmap before starting or continuing a line. Finish or cancel drawing to change it. Keep that overlay checked for automatic adjustments when dragging points.
 
 The extension's shortcuts are also listed in iD's keyboard shortcuts panel (**?**).
 

@@ -9,64 +9,16 @@ import {
   cleanSlideResult,
   createSlideAction,
   fixedIndices,
+  restoreSourceNodes,
+  sharpSlideBends,
+  slideConstraints,
   getSlideSelection,
   isStructure,
   movableFixedIndices,
 } from '../src/clients/www.openstreetmap.org/slide/action.js';
 
-class Node {
-  constructor(id, loc, tags = {}) {
-    Object.assign(this, { id, loc, tags, type: 'node' });
-  }
-  move(loc) {
-    return new Node(this.id, loc, this.tags);
-  }
-}
-class Way {
-  constructor(id, nodes, tags = {}) {
-    Object.assign(this, { id, nodes, tags, type: 'way' });
-  }
-  update({ nodes }) {
-    return new Way(this.id, nodes, this.tags);
-  }
-  isClosed() {
-    return this.nodes.length > 2 && this.nodes[0] === this.nodes[this.nodes.length - 1];
-  }
-  geometry() {
-    return this.isClosed() && this.tags.area === 'yes' ? 'area' : 'line';
-  }
-}
-class Graph {
-  constructor(entities, relations = {}) {
-    this.entities = entities;
-    this.relations = relations;
-  }
-  entity(id) {
-    return this.entities[id];
-  }
-  hasEntity(id) {
-    return this.entities[id];
-  }
-  replace(entity) {
-    return new Graph({ ...this.entities, [entity.id]: entity }, this.relations);
-  }
-  remove(entity) {
-    const entities = { ...this.entities };
-    delete entities[entity.id];
-    return new Graph(entities, this.relations);
-  }
-  parentWays(node) {
-    return Object.values(this.entities).filter(
-      (e) => e.type === 'way' && e.nodes.includes(node.id)
-    );
-  }
-  parentRelations(node) {
-    return this.relations[node.id] || [];
-  }
-  childNodes(way) {
-    return way.nodes.map((id) => this.entities[id]);
-  }
-}
+import { Node, Way, Graph } from './slide-graph.mjs';
+import { FakeDocument } from './fakes.mjs';
 
 // Metres east/north of (0, 0) as [lon, lat].
 const at = (east, north) => [east / 111319.49, north / 110574];
@@ -95,6 +47,8 @@ for (const period of ['global', 'weekly', 'personal']) {
   test(`iD Slide enables ${period} imagery and requests tiles at its native zoom`, async (t) => {
     const zoom = period === 'personal' ? 14 : 15;
     const id = `strava-heatmap-run${period === 'global' ? '' : `-${period}`}`;
+    const document = new FakeDocument();
+    document.body.append(document.build(['svg', { id: 'iD-operation-slide' }]));
     const globals = {
       iD: {
         uiCmd: (shortcut) => shortcut,
@@ -103,7 +57,7 @@ for (const period of ['global', 'weekly', 'personal']) {
           url: ([x, y, z]) => template.replace('{x}', x).replace('{y}', y).replace('{z}', z),
         }),
       },
-      document: { getElementById: () => ({}), addEventListener() {} },
+      document,
       location: new URL(`https://www.openstreetmap.org/edit?editor=id#overlays=${id}`),
       localStorage: { getItem: () => null },
     };
@@ -134,6 +88,8 @@ for (const period of ['global', 'weekly', 'personal']) {
       background: () => background,
       history: () => ({ hasRestorableChanges: () => true }),
       graph: () => graph, mode: () => mode, keybinding: () => keys,
+      container: () => ({ node: () => document.body }),
+      map: () => ({ on() {} }),
       editable: () => true, inIntro: () => false, on() {},
     };
     await applyImagery(context, [{ activity: 'run', color: 'blue', period }], true, '0', '12345');
@@ -263,6 +219,7 @@ test('tagged nodes, relation members, other features and closing nodes never mov
   const loop = new Way('loop', ['p', 'q', 'r', 'p'], { highway: 'track' });
   const closed = new Graph({ ...nodes, loop });
   assert.deepEqual(movableFixedIndices(closed, getSlideSelection(closed, ['loop'])), []);
+  assert.equal(slideConstraints(closed, getSlideSelection(closed, ['loop']), () => true).protectedCount, 1);
 });
 
 test('vertices closer than 1.5 m merge; Slide-created ones go first', () => {
@@ -449,4 +406,54 @@ test('closed lines can be slid; the closing node moves as one', () => {
 
   const area = new Way('area', ['p', 'q', 'r', 'p'], { area: 'yes' });
   assert.equal(getSlideSelection(new Graph({ ...nodes, area }), ['area']), null);
+});
+
+test('source-only shape points follow the fit and retain their IDs and tags', () => {
+  const { graph, selection } = junctionCase();
+  selection.nodes[1].tags = { source: 'Bing' };
+  const { free, fixedIndices, movableIndices } = slideConstraints(graph, selection, () => true);
+  assert.deepEqual([...free], [1]);
+  assert.deepEqual(fixedIndices, [0, 2]);
+  assert.deepEqual(movableIndices, [0, 2]);
+  const fit = [
+    { nodeIndex: 0, loc: at(0, 0) },
+    { nodeIndex: null, loc: at(20, 0) },
+    { nodeIndex: 2, loc: at(110, 0) },
+  ];
+  fit.skipped = 1;
+  const restored = restoreSourceNodes(selection.nodes, fit, free);
+  assert.equal(restored.skipped, 1);
+  assert.deepEqual(restored.map((p) => p.nodeIndex), [0, null, 1, 2]);
+  const after = createSlideAction(graph, selection, restored, factory)(graph);
+  assert.deepEqual(after.entity('b').tags, { source: 'Bing' });
+  assert.equal(after.entity('b').loc[1], 0);
+  assert.ok(after.entity('w').nodes.includes('b'));
+});
+
+test('source does not override feature tags, hidden connections, relations or structures', () => {
+  const { graph, selection } = junctionCase({ source: 'Bing' }, { highway: 'path', bridge: 'yes' });
+  selection.nodes[1].tags = { source: 'Bing' };
+  assert.deepEqual(slideConstraints(graph, selection, () => false).free.size, 0);
+  const member = new Graph(graph.entities, { b: [{ id: 'r' }] });
+  assert.deepEqual(movableFixedIndices(member, selection), [2]);
+  selection.nodes[1].tags.barrier = 'gate';
+  assert.deepEqual(movableFixedIndices(graph, selection), [2]);
+});
+
+test('warn only for newly sharp bends at retained anchors', () => {
+  const nodes = [0, 10, 20].map((x) => ({ loc: at(x, 0) }));
+  const result = nodes.map(({ loc }, nodeIndex) => ({ loc, nodeIndex }));
+  result[1].loc = at(10, 25);
+  assert.deepEqual(sharpSlideBends({ nodes }, result, [0, 1, 2]), [result[1].loc]);
+  assert.deepEqual(sharpSlideBends({ nodes }, result, [0, 2]), []);
+  assert.deepEqual(sharpSlideBends({ nodes: result }, result, [1]), []);
+});
+
+test('protected count excludes movable junctions and source-only points', () => {
+  const { graph, selection } = junctionCase();
+  selection.nodes[1].tags = { source: 'Bing' };
+  assert.equal(slideConstraints(graph, selection, () => true).protectedCount, 0);
+  selection.nodes[1].tags.barrier = 'gate';
+  assert.equal(slideConstraints(graph, selection, () => true).protectedCount, 1);
+  assert.equal(slideConstraints(graph, selection, (i) => i !== 0).protectedCount, 2);
 });

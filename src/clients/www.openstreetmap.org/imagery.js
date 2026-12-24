@@ -5,6 +5,9 @@ import {
   getDefaultOverlaysHash,
 } from './overlays.js';
 
+// Keep the configured order, including overlays currently unchecked in iD.
+export let configuredHeatmaps = [];
+
 export async function applyImagery(context, layerPresets, authenticated, version, athleteId) {
   const stravaConfigs = getLayerConfigs(
     layerPresets,
@@ -31,7 +34,7 @@ export async function applyImagery(context, layerPresets, authenticated, version
   );
 
   // re-add configured strava heatmap layers
-  stravaConfigs.forEach((config, index) => {
+  configuredHeatmaps = stravaConfigs.map((config, index) => {
     const source = iD.rendererBackgroundSource({
       ...config,
       overlay: true,
@@ -44,6 +47,7 @@ export async function applyImagery(context, layerPresets, authenticated, version
     source.maxZoom = config.zoomExtent[1];
     // show the color as a swatch, and mark the name for the overlay list to gray
     // it out when hidden (index.css)
+    source.stravaSwatch = getSwatch(layerPresets[index].color);
     const label = source.label;
     source.label = () => {
       const append = label();
@@ -53,14 +57,15 @@ export async function applyImagery(context, layerPresets, authenticated, version
             .classed('strava-heatmap-label', true)
             .append('span')
             .attr('class', 'strava-heatmap-swatch')
-            .style('background-image', getSwatch(layerPresets[index].color));
+            .style('background-image', source.stravaSwatch);
           return append(selection);
         },
         append
       );
     };
-    imagery.backgrounds.push(source);
+    return source;
   });
+  imagery.backgrounds.push(...configuredHeatmaps);
 
   // update background sources
   await background.init();

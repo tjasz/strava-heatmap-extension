@@ -2,6 +2,21 @@
 
 ## Versions
 
+### `0.17.1.0` (2026-12-24)
+
+### `0.17.1` (2026-12-21)
+
+- [iD] The new Follow Heatmap toolbar group lets you choose which activity to follow when drawing, continuing or sliding ways. It remembers your choice across sessions and is disabled when iD editing is unavailable.
+- [iD] The Heatmap drawing button now explains why drawing is unavailable and how to enable it (#60).
+- [iD] Slide better handles junctions and switchbacks, flags suspicious bends and reports how many protected nodes stayed in place (#43).
+- [iD] Slide can now move nodes tagged only with `source` or `created_by`.
+- Right-click the extension icon and choose Open in Strava to view the current iD or gpx.studio location on the Global Heatmap. Each selected activity opens in its own tab.
+
+### `0.17.0` (2026-12-18)
+
+- [iD] Heatmap button next to Point, Line and Area (or 4): draws a new line along the Strava heatmap. Continue along heatmap in the context menu of a line's end point (or Shift + A) continues that line along it. Each click close to a trail lands on its middle, and the line from the previous click follows the trail, even where it swings far from the straight line between them (routing along the heat from @tjasz's CalTopo work). One undo step per click; a click shows at once while its section is worked out, and heatmap tiles are loaded ahead around the pointer and reused between clicks; a click with no heatmap nearby, or with no heatmap trail from the previous point, adds no point and says so (Line and Continue draw off the heatmap). Slide (Shift + S) is unchanged. Dragging a point of a line drawn this way slides it again on both sides, in the same undo step. With several Strava overlays enabled, the first one is followed (#55)
+- [iD] Shift + W hiding the OSM data now leaves Point, Line or Area before the first click, as iD's own data toggle does
+
 ### `0.16.1.1` (2026-12-14)
 
 - [CalTopo] Layer selector styles are more consistent with those of native layers.

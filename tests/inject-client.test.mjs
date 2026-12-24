@@ -27,6 +27,7 @@ async function inject(stored, failure, host = 'caltopo.com') {
       runtime: {
         getManifest: () => ({ version: '0' }),
         getURL: (path) => `chrome-extension://test/${path}`,
+        onMessage: { addListener() {} },
         sendMessage: async ({ type }) => {
           messages.push(type);
           if (type === 'openSettings' && failure === 'settings') throw new Error('Popup failed');
