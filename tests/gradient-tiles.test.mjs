@@ -58,19 +58,23 @@ function setup(t, pixels, recolorPalettes = true, fetchTile) {
     constructor(callback) { observer = callback; }
     observe() {}
   });
-  replace(globalThis, 'createImageBitmap', async () => ({
-    width: pixels.length / 4, height: 1, close() { closed++; },
-  }));
+  replace(globalThis, 'createImageBitmap', async (blob) => {
+    const data = typeof pixels === 'function' ? await pixels(blob) : pixels;
+    return { data, width: data.length / 4, height: 1, close() { closed++; } };
+  });
   replace(globalThis, 'document', {
     documentElement: {},
     querySelectorAll: () => [],
     createElement(name) {
       assert.equal(name, 'canvas');
       let output;
+      let current;
       return {
         getContext: () => ({
-          drawImage() {},
-          getImageData: () => ({ data: new Uint8ClampedArray(pixels) }),
+          clearRect() {},
+          drawImage(bitmap) { current = bitmap; },
+          getImageData: () => ({ data: new Uint8ClampedArray(current.data) }),
+          createImageData: (width, height) => ({ data: new Uint8ClampedArray(width * height * 4) }),
           putImageData(image) { output = image.data; },
         }),
         toBlob(callback) { callback(new Blob([output], { type: 'image/png' })); },
@@ -96,6 +100,102 @@ const tile = (color, period = 'global', authenticated = true) => getLayerConfigs
 )[0].template.replace('{z}', '12').replace('{x}', '1').replace('{y}', '2') +
   `&test-tile=${++tileSequence}`;
 const bytes = async (blob) => [...new Uint8Array(await blob.arrayBuffer())];
+
+const channelTile = (channels) => getLayerConfigs(
+  [{ type: 'channels', channels }], true, 'test', true, false, '12345'
+)[0].template.replace('{z}', '12').replace('{x}', '1').replace('{y}', '2') +
+  `&test-tile=${++tileSequence}`;
+
+test('RGB channels preserve source intensity and reach full opacity at 1/8 intensity', async (t) => {
+  for (const mode of [false, true, 'images']) {
+    await t.test(String(mode), async (t) => {
+      const red = Array.from({ length: 256 }, (_, intensity) => [intensity, 17, 43, 128]).flat();
+      const green = Array.from({ length: 256 }, (_, intensity) => [255 - intensity, 0, 0, intensity === 255 ? 0 : 255]).flat();
+      const state = setup(t, bytes, mode, async (input) => {
+        const url = typeof input === 'string' ? input : input.url;
+        return new Response(new Blob([new Uint8Array(url.includes('/globalheat/run/') ? red : green)]));
+      });
+      const url = channelTile({
+        red: { activity: 'run', period: 'global' },
+        green: { activity: 'sport_Run', period: 'weekly' },
+        blue: null,
+      });
+      const response = await window.fetch(new Request(url));
+      const expected = Array.from({ length: 256 }, (_, intensity) => [
+        intensity, 255 - intensity, 0, Math.min(255, Math.max(intensity, 255 - intensity) * 8),
+      ]).flat();
+      assert.deepEqual(await bytes(await response.blob()), expected);
+      assert.equal(response.headers.get('content-type'), 'image/png');
+      assert.equal(state.requests.length, 2);
+      const sources = state.requests.map(([input]) => typeof input === 'string' ? input : input.url);
+      assert.match(sources[0], /globalheat\/run\/grayscale\/12\/1\/2\.png/);
+      assert.match(sources[1], /weeklyheat\/12\/1\/2\?sport_types=sport_Run/);
+      assert.ok(sources.every((source) => !source.includes('#')));
+      const image = new state.Image();
+      image.src = url;
+      await image.loaded;
+      assert.deepEqual(await bytes(state.blobs[0]), expected);
+      assert.equal(state.requests.length, 2, 'image reuses the composed tile');
+      assert.equal(image.style.visibility, 'visible');
+      assert.equal(state.closed(), 2);
+    });
+  }
+  await t.test('single channel ramp and transparent source pixels', async (t) => {
+    const state = setup(t, bytes, false, async () => new Response(new Blob([
+      new Uint8Array([0, 0, 0, 255, 1, 0, 0, 255, 16, 0, 0, 255, 31, 0, 0, 255,
+        32, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 0]),
+    ])));
+    const response = await window.fetch(channelTile({
+      blue: { activity: 'sport_Run', period: 'personal' },
+    }));
+    assert.deepEqual(await bytes(await response.blob()), [
+      0, 0, 0, 0, 0, 0, 1, 8, 0, 0, 16, 128, 0, 0, 31, 248,
+      0, 0, 32, 255, 0, 0, 255, 255, 0, 0, 0, 0,
+    ]);
+    assert.match(state.requests[0][0], /tiles\/12345\/grayscale\/12\/1\/2@2x\.png/);
+  });
+});
+
+test('RGB overlap is yellow, shared sources download once, and snapping gets strongest intensity', async (t) => {
+  const state = setup(t, bytes, false, async () => new Response(new Blob([
+    new Uint8Array([255, 255, 255, 255, 16, 16, 16, 255]),
+  ])));
+  const source = { activity: 'run', period: 'global' };
+  const url = channelTile({ red: source, green: source });
+  assert.deepEqual(await bytes(await (await window.fetch(url)).blob()), [
+    255, 255, 0, 255, 16, 16, 0, 128,
+  ]);
+  assert.equal(state.requests.length, 1);
+  const raw = new URL(url);
+  raw.searchParams.set('strava-intensity', '1');
+  assert.deepEqual(await bytes(await (await window.fetch(raw)).blob()), [
+    255, 255, 255, 255, 16, 16, 16, 255,
+  ]);
+});
+
+test('empty RGB sources are transparent and failures never return a partial composite', async (t) => {
+  await t.test('empty source', async (t) => {
+    setup(t, bytes, false, async () => new Response(null, { status: 204 }));
+    const data = await bytes(await (await window.fetch(channelTile({
+      red: { activity: 'run', period: 'global' },
+    }))).blob());
+    assert.ok(data.length > 0);
+    assert.ok(data.every((value) => value === 0));
+  });
+  await t.test('failed source', async (t) => {
+    const state = setup(t, bytes, false, async () => new Response(null, { status: 403 }));
+    const url = channelTile({ red: { activity: 'run', period: 'global' } });
+    await assert.rejects(window.fetch(url), /Channel tile request failed with status 403/);
+    const image = new state.Image();
+    image.src = url;
+    await image.loaded;
+    assert.match(image.src, /^data:image\/gif/);
+    const count = state.requests.length;
+    image.src = url;
+    assert.equal(state.requests.length, count);
+    assert.match(image.src, /^data:image\/gif/);
+  });
+});
 
 test('fetch recoloring matches every RGBA entry of every preset for all periods', async (t) => {
   const pixels = Array.from({ length: 256 }, (_, red) => [red, 17, 43, 128]).flat();

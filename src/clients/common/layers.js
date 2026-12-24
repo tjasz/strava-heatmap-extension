@@ -166,6 +166,31 @@ export const ACTIVITY_OPTIONS = Object.entries(ACTIVITY_GROUPS).map(([group, val
   values.map((value) => [value, ACTIVITIES[value]]),
 ]);
 
+export const CHANNEL_NAMES = ['red', 'green', 'blue'];
+
+export function validChannelLayer(layer) {
+  return layer.type === 'channels' && layer.channels &&
+    typeof layer.channels === 'object' && !Array.isArray(layer.channels) &&
+    Object.keys(layer.channels).every((key) => CHANNEL_NAMES.includes(key)) &&
+    CHANNEL_NAMES.some((key) => layer.channels[key] != null) &&
+    CHANNEL_NAMES.every((key) => {
+      const source = layer.channels[key];
+      return source == null || (
+        Object.hasOwn(ACTIVITIES, source.activity) &&
+        ['global', 'weekly', 'personal'].includes(source.period) &&
+        (source.personalFilters === undefined || (
+          source.personalFilters && typeof source.personalFilters === 'object' &&
+          !Array.isArray(source.personalFilters) &&
+          [...Object.keys(PERSONAL_FILTER_DEFAULTS), 'filterByDate'].every((filter) =>
+            source.personalFilters[filter] === undefined ||
+            typeof source.personalFilters[filter] === 'boolean'
+          ) &&
+          (!source.personalFilters.filterByDate || validPersonalDateRange(source.personalFilters))
+        ))
+      );
+    });
+}
+
 // Heat intensities a swatch shows, from faint to hot (0 is transparent)
 const SWATCH_STOPS = [8, 20, 40, 70, 110, 160, 210, 255];
 
@@ -301,10 +326,39 @@ export function getLayerConfigs(
 
   // The personal heatmap needs an authenticated session and a known athlete id
   const available = layerPresets.filter(
-    ({ period }) => period !== 'personal' || (authenticated && athleteId)
+    (layer) => (layer.type === 'channels'
+      ? !CHANNEL_NAMES.some((key) => layer.channels[key]?.period === 'personal')
+      : layer.period !== 'personal') || (authenticated && athleteId)
   );
 
   return available.map((layer, index) => {
+    if (layer.type === 'channels') {
+      if (!validChannelLayer(layer)) throw new Error('Invalid RGB channel layer.');
+      const sources = CHANNEL_NAMES.map((key) => layer.channels[key]);
+      const templates = sources.map((source) => source ? getTileTemplate(
+        source.activity, 'channels', timestamp, authenticated, version, false,
+        source.period, athleteId, source.personalFilters
+      ) : null);
+      const first = templates.find((template) => template !== null);
+      const personal = sources.some((source) => source?.period === 'personal');
+      const id = 'strava-heatmap-channels';
+      const occurrence = (occurrences.get(id) ?? 0) + 1;
+      occurrences.set(id, occurrence);
+      const description = sources.map((source, channel) => source
+        ? `${CHANNEL_NAMES[channel]}: ${ACTIVITIES[source.activity]} (${source.period})`
+        : `${CHANNEL_NAMES[channel]}: Off`).join(', ');
+      return {
+        id: occurrence === 1 ? id : `${id}-${occurrence}`,
+        name: `${short ? '' : 'Strava Heatmap '}RGB Channels${occurrence === 1 ? '' : ` ${occurrence}`}`,
+        description,
+        swatch: `linear-gradient(to right, black, rgb(${sources.map((source) => source ? 255 : 0).join(', ')}))`,
+        template: authenticated
+          ? `${first}#strava-channels=${encodeURIComponent(JSON.stringify(templates))}`
+          : first,
+        ...(personal && { personal: true }),
+        zoomExtent: [0, personal ? PERSONAL_MAX_ZOOM : authenticated ? 15 : 20],
+      };
+    }
     const {
       activity,
       color,
@@ -346,6 +400,9 @@ export function setupLayerPresetsChangeListener(callback) {
 
 export function parseLayerPresets(string) {
   return string.split(';').map((item) => {
+    if (item.startsWith('channels:')) {
+      return { type: 'channels', channels: JSON.parse(decodeURIComponent(item.slice(9))) };
+    }
     const [activity, color, ...gradientFields] = item.split(':');
     // Existing gradients store stops (or legacy endpoints) in the third field.
     const hasPeriod = color !== 'grayscale' ||

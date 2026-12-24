@@ -139,6 +139,28 @@ main {
   padding: 14px 16px 16px;
 }
 
+.channel-controls {
+  width: 100%;
+}
+
+.channel-row {
+  display: grid;
+  grid-template-columns: 45px minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.layer .channel-row .layer-period {
+  grid-column: 3;
+  grid-row: auto;
+}
+
+.channel-row .personal-options {
+  grid-column: 1 / -1;
+  grid-row: auto;
+}
+
 .section-heading {
   display: flex;
   align-items: baseline;

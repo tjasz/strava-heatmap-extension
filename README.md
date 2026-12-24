@@ -141,6 +141,18 @@ editor; regeneration replaces both outputs.
 
 ### Instructions
 
+### RGB channel overlays
+
+Choose **RGB Channels** in the layer settings. Assign a sport and a Global,
+Weekly, or Personal period to each red, green, or blue channel; choose **Off**
+for channels you don't need. At least one channel must be enabled.
+For example, red **All Foot Sports** and green **Run** show overlapping activity
+in yellow. Each channel's brightness comes directly from its source intensity.
+Opacity starts at 0% and reaches 100% over the first 1/8 of the strongest
+source's intensity. Weekly and Personal sources still require Strava Premium;
+an overlay with any Personal source requires a known signed-in athlete.
+Snapping follows the strongest included source intensity.
+
 ### Weekly heatmap layers (Strava Premium)
 
 In the extension's layer settings, choose **Global** (the default) or

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   ACTIVITY_OPTIONS, COLOR_OPTIONS, normalizeGradientStops,
   PERSONAL_FILTER_DEFAULTS, validPersonalDateRange,
+  CHANNEL_NAMES, getLayerConfigs, parseLayerPresets,
 } from '../src/clients/common/layers.js';
 import {
   formatLayerPresets, validateLayerPresets, validateCustomGradients, resolveGradientLayers,
@@ -836,6 +837,82 @@ async function pickColor(li, label) {
   await option.click();
   await settle();
 }
+
+test('RGB layer settings edit channels independently and persist through Apply and reopening', async (t) => {
+  const popup = await openPopup(t);
+  let item = popup.items()[0];
+  item.querySelector('.layer-period').value = 'channels';
+  await item.querySelector('.layer-period').onchange();
+  item = popup.items()[0];
+  assert.equal(item.querySelector('.palette-picker'), null);
+  assert.equal(popup.$('apply-settings').disabled, true);
+  assert.equal(item.querySelectorAll('.channel-row').length, 3);
+  const row = (key) => popup.items()[0].querySelectorAll('.channel-row')
+    .find((node) => node.dataset.channel === key);
+  for (const [key, activity, period] of [
+    ['red', 'run', 'global'], ['green', 'sport_Run', 'weekly'],
+  ]) {
+    row(key).querySelector('.activity').value = activity;
+    await row(key).querySelector('.activity').onchange();
+    assert.equal(row(key).querySelector('.layer-period').disabled, false);
+    row(key).querySelector('.layer-period').value = period;
+    await row(key).querySelector('.layer-period').onchange();
+  }
+  assert.equal(row('blue').querySelector('.layer-period').disabled, true);
+  assert.equal(popup.$('apply-settings').disabled, false);
+  await popup.click(popup.$('apply-settings'));
+  const stored = await popup.browser.storage.local.get('layers');
+  assert.deepEqual(parseLayerPresets(stored.layers)[0], {
+    type: 'channels',
+    channels: {
+      red: { activity: 'run', period: 'global' },
+      green: { activity: 'sport_Run', period: 'weekly' },
+      blue: null,
+    },
+  });
+  const reopened = await openPopup(t, { storage: stored });
+  assert.equal(reopened.items()[0].querySelector('.layer-period').value, 'channels');
+  const channelRows = reopened.items()[0].querySelectorAll('.channel-row');
+  assert.equal(channelRows[0].querySelector('.activity').value, 'run');
+  assert.equal(channelRows[1].querySelector('.activity').value, 'sport_Run');
+  assert.equal(channelRows[1].querySelector('.layer-period').value, 'weekly');
+  assert.equal(reopened.$('apply-settings').disabled, true);
+});
+
+test('RGB layer validation, serialization, and availability preserve independent periods', () => {
+  const layer = {
+    type: 'channels',
+    channels: {
+      red: { activity: 'run', period: 'global' },
+      green: { activity: 'sport_Run', period: 'weekly' },
+      blue: { activity: 'sport_Hike', period: 'personal', personalFilters: {
+        filterByDate: true, filter_start: '2026-12-01', filter_end: '2026-12-24',
+      } },
+    },
+  };
+  assert.equal(validateLayerPresets([layer]), true);
+  assert.deepEqual(parseLayerPresets(formatLayerPresets([layer])), [layer]);
+  for (const channels of [
+    {}, { red: null }, { red: { activity: 'bad', period: 'global' } },
+    { red: { activity: 'run', period: 'bad' } },
+    { red: { activity: 'run', period: 'personal', personalFilters: { filterByDate: true } } },
+  ]) assert.equal(validateLayerPresets([{ type: 'channels', channels }]), false);
+  assert.deepEqual(getLayerConfigs([layer], false, 'test'), []);
+  assert.deepEqual(getLayerConfigs([layer], true, 'test'), []);
+  const configs = getLayerConfigs([layer, layer], true, 'test', true, true, '12345');
+  assert.equal(configs[0].personal, true);
+  assert.deepEqual(configs[0].zoomExtent, [0, 14]);
+  assert.notEqual(configs[0].id, configs[1].id);
+  const templates = JSON.parse(decodeURIComponent(new URL(configs[0].template).hash.slice(17)));
+  assert.match(templates[0], /globalheat\/run\/grayscale/);
+  assert.match(templates[1], /weeklyheat\/.*sport_types=sport_Run/);
+  assert.match(templates[2], /filter_start=2026-12-01&filter_end=2026-12-24/);
+  const [fallback] = getLayerConfigs([{
+    type: 'channels', channels: { red: { activity: 'run', period: 'global' } },
+  }], false, 'test');
+  assert.match(fallback.template, /heatmap-fallback\.png/);
+  assert.equal(new URL(fallback.template).hash, '');
+});
 
 test('the popup shows the stored layers, the version and the login status', async (t) => {
   const { $, items } = await openPopup(t, { version: '0.17.0' });

@@ -548,14 +548,16 @@ export async function renderMapSheet(region, layer, signal, progress, maxTiles) 
     throw new Error(`Choose a resolution up to zoom ${mapSheetMaxZoom(layers)} for these layers.`);
   }
   const sources = layers.map((layer) => {
-    const color = new URL(layer.template).searchParams.get('heatmap-color');
-    if (!PALETTES[color]) throw new Error('Choose a supported Strava heatmap color.');
+    const url = new URL(layer.template);
+    const color = url.searchParams.get('heatmap-color');
+    const channels = color === 'channels' && url.hash.includes('strava-channels=');
+    if (!PALETTES[color] && !channels) throw new Error('Choose a supported Strava heatmap color.');
     const opacity = layer.opacity ?? 1;
     if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) {
       throw new Error('Choose a heatmap opacity between 0 and 100%.');
     }
     return {
-      color, opacity, zoom: Math.min(region.zoom, layer.zoomExtent?.[1] ?? MAX_ZOOM),
+      color, channels, opacity, zoom: Math.min(region.zoom, layer.zoomExtent?.[1] ?? MAX_ZOOM),
       url: ([x, y, z]) => layer.template.replace('{z}', z).replace('{x}', x).replace('{y}', y),
     };
   });
@@ -605,7 +607,7 @@ export async function renderMapSheet(region, layer, signal, progress, maxTiles) 
               0, 0, TILE_SIZE, TILE_SIZE);
           }
           const pixels = colorContext.getImageData(0, 0, TILE_SIZE, TILE_SIZE);
-          colorizeMapSheetPixels(pixels.data, source.color);
+          if (!source.channels) colorizeMapSheetPixels(pixels.data, source.color);
           colorContext.putImageData(pixels, 0, 0);
           tileContext.globalAlpha = source.opacity;
           tileContext.drawImage(colorTile, 0, 0);

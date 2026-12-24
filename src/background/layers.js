@@ -4,6 +4,7 @@ import {
 	validPersonalDateRange,
 	normalizeGradientStops,
 	parseLayerPresets,
+	validChannelLayer,
 } from '../clients/common/layers.js';
 import { PALETTES } from '../clients/common/palettes.js';
 
@@ -66,6 +67,9 @@ export async function getLayerPresets() {
 export function formatLayerPresets(layerPresets) {
 	return layerPresets
 		.map((layer) => {
+			if (layer.type === 'channels') {
+				return `channels:${encodeURIComponent(JSON.stringify(layer.channels))}`;
+			}
 			const { activity, color, gradientStops, period = 'global' } = layer;
 			const fields = [activity, color];
 			if (period !== 'global') fields.push(period);
@@ -104,7 +108,12 @@ export function formatLayerPresets(layerPresets) {
 }
 
 export function validateLayerPresets(layerPresets) {
-	for (const { activity, color, gradientStops, period = 'global', personalFilters } of layerPresets) {
+	for (const layer of layerPresets) {
+		if (layer.type === 'channels') {
+			if (!validChannelLayer(layer)) return false;
+			continue;
+		}
+		const { activity, color, gradientStops, period = 'global', personalFilters } = layer;
 		if (activity === undefined || color === undefined ||
 			!['global', 'weekly', 'personal'].includes(period)) {
 			return false;

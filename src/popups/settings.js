@@ -15,6 +15,7 @@ import {
 
 import {
   ACTIVITY_OPTIONS,
+  CHANNEL_NAMES,
   COLOR_OPTIONS,
   PERSONAL_FILTER_DEFAULTS,
   validPersonalDateRange,
@@ -38,16 +39,16 @@ function gradientOptions() {
   return getGradientOrder(gradients, gradientOrder).map((id) => [id, options.get(id)]);
 }
 
-function createActivitySelect(selected) {
+function createActivitySelect(selected, allowOff = false) {
   const select = document.createElement('select');
   select.className = 'activity';
   select.setAttribute('aria-label', 'Activity');
-  select.classList.toggle('invalid', selected === undefined);
+  select.classList.toggle('invalid', !allowOff && selected === undefined);
 
   const placeholder = document.createElement('option');
-  placeholder.textContent = 'Pick an activity';
+  placeholder.textContent = allowOff ? 'Off' : 'Pick an activity';
   placeholder.value = '';
-  placeholder.disabled = true;
+  placeholder.disabled = !allowOff;
   placeholder.selected = selected === undefined;
   select.appendChild(placeholder);
 
@@ -319,11 +320,13 @@ function hexToRgb(color) {
   );
 }
 
-function createPeriodSelect(selected = 'global') {
+function createPeriodSelect(selected = 'global', allowChannels = false) {
   const select = document.createElement('select');
   select.className = 'layer-period';
   select.setAttribute('aria-label', 'Heatmap type');
-  for (const [value, label] of [['global', 'Global'], ['weekly', 'Weekly (Premium)'], ['personal', 'Personal (Premium)']]) {
+  const options = [['global', 'Global'], ['weekly', 'Weekly (Premium)'], ['personal', 'Personal (Premium)']];
+  if (allowChannels) options.push(['channels', 'RGB Channels']);
+  for (const [value, label] of options) {
     const option = document.createElement('option');
     option.value = value;
     option.textContent = label;
@@ -389,6 +392,35 @@ function createPersonalControls(filters = {}, changeCallback) {
   return section;
 }
 
+function createChannelControls(channels = {}, changeCallback) {
+  const controls = document.createElement('div');
+  controls.className = 'channel-controls';
+  for (const key of CHANNEL_NAMES) {
+    const source = channels[key];
+    const row = document.createElement('div');
+    row.className = 'channel-row';
+    row.dataset.channel = key;
+    const label = document.createElement('span');
+    label.textContent = key[0].toUpperCase() + key.slice(1);
+    const activity = createActivitySelect(source?.activity, true);
+    activity.setAttribute('aria-label', `${label.textContent} channel sport`);
+    const period = createPeriodSelect(source?.period);
+    period.setAttribute('aria-label', `${label.textContent} channel period`);
+    period.disabled = !source;
+    activity.onchange = period.onchange = () => changeCallback();
+    row.append(label, activity, period);
+    if (source?.period === 'personal') {
+      row.appendChild(createPersonalControls(source.personalFilters, changeCallback));
+    }
+    controls.appendChild(row);
+  }
+  const help = document.createElement('p');
+  help.className = 'section-description';
+  help.textContent = 'Choose at least one channel. Color follows each source’s intensity; opacity reaches 100% at 1/8 intensity of the strongest source.';
+  controls.appendChild(help);
+  return controls;
+}
+
 function createLayerItem(
   layer,
   index,
@@ -419,12 +451,12 @@ function createLayerItem(
   activitySelect.className = `${activitySelect.className} layer-activity`.trim();
   activitySelect.setAttribute('aria-label', 'Sport');
   activitySelect.onchange = () => changeCallback();
-  const colorPicker = createColorPicker(layer.gradientId ?? layer.color, async () => {
+  const colorPicker = layer.type === 'channels' ? undefined : createColorPicker(layer.gradientId ?? layer.color, async () => {
     await changeCallback();
     document.getElementById('layer-list').children[index]
       ?.querySelector('.color-button')?.focus();
   });
-  const periodSelect = createPeriodSelect(layer.period);
+  const periodSelect = createPeriodSelect(layer.type === 'channels' ? 'channels' : layer.period, true);
   periodSelect.onchange = () => changeCallback();
 
   const deleteButton = document.createElement('button');
@@ -434,9 +466,12 @@ function createLayerItem(
 
   const main = document.createElement('div');
   main.className = 'layer-main';
-  main.append(dragHandle, periodSelect, activitySelect, colorPicker, deleteButton);
+  main.append(dragHandle, periodSelect, deleteButton);
+  if (layer.type !== 'channels') main.append(activitySelect, colorPicker);
   li.appendChild(main);
-  if (layer.period === 'personal') {
+  if (layer.type === 'channels') {
+    li.appendChild(createChannelControls(layer.channels, changeCallback));
+  } else if (layer.period === 'personal') {
     main.appendChild(createPersonalControls(layer.personalFilters, changeCallback));
   }
   return li;
@@ -446,12 +481,13 @@ async function renderLayers(layers) {
   const list = document.getElementById('layer-list');
 
   const expanded = [...list.children].map((item) =>
-    item.querySelector('.personal-options')?.open ?? false
+    [...item.querySelectorAll('.personal-options')].map((options) => options.open)
   );
 
   // Drawing the list again must not lose the keyboard focus
   const focused = document.activeElement;
   const focusedIndex = [...list.children].indexOf(focused?.closest('.layer'));
+  const focusedChannel = focused?.closest('.channel-row')?.dataset.channel;
   list.innerHTML = '';
 
   layers.forEach((layer, i) => {
@@ -469,8 +505,9 @@ async function renderLayers(layers) {
         await renderLayers(current);
       }
     );
-    const options = item.querySelector('.personal-options');
-    if (options) options.open = expanded[i] ?? false;
+    item.querySelectorAll('.personal-options').forEach((options, index) => {
+      options.open = expanded[i]?.[index] ?? false;
+    });
     list.appendChild(item);
   });
 
@@ -479,9 +516,11 @@ async function renderLayers(layers) {
   });
 
   if (focusedIndex !== -1) {
-    list.children[Math.min(focusedIndex, layers.length - 1)]
-      .querySelector(`.${focused.classList[0]}`)
-      .focus();
+    const item = list.children[Math.min(focusedIndex, layers.length - 1)];
+    const target = focusedChannel
+      ? [...item.querySelectorAll('.channel-row')].find((row) => row.dataset.channel === focusedChannel)
+      : item;
+    target?.querySelector(`.${focused.classList[0]}`)?.focus();
   }
 
   document.getElementById('add-layer').disabled = layers.length >= MAX_LAYERS;
@@ -491,23 +530,43 @@ async function renderLayers(layers) {
 function getCurrentLayers() {
   const items = [...document.querySelectorAll('#layer-list .layer')];
   return items.map((item) => {
-    const selected = item.querySelector('.layer-color').value || undefined;
+    const readPersonalFilters = (controls) => {
+      if (!controls) return undefined;
+      const filters = {};
+      for (const key of [...Object.keys(PERSONAL_FILTER_DEFAULTS), 'filterByDate']) {
+        filters[key] = controls.querySelector(`.personal-${key}`).checked;
+      }
+      for (const key of ['filter_start', 'filter_end']) {
+        filters[key] = controls.querySelector(`.personal-${key}`).value;
+      }
+      return filters;
+    };
+    if (item.querySelector('.layer-period').value === 'channels') {
+      const channels = Object.fromEntries(CHANNEL_NAMES.map((key) => [key, null]));
+      item.querySelectorAll('.channel-row').forEach((row) => {
+        const activity = row.querySelector('.activity').value;
+        if (!activity) return;
+        const period = row.querySelector('.layer-period').value;
+        channels[row.dataset.channel] = {
+          activity, period,
+          ...(period === 'personal' && row.querySelector('.personal-controls')
+            ? { personalFilters: readPersonalFilters(row.querySelector('.personal-controls')) }
+            : {}),
+        };
+      });
+      return { type: 'channels', channels };
+    }
+    const selected = item.querySelector('.layer-color')?.value || undefined;
     const gradient = gradients.find(({ id }) => id === selected);
     const color = gradient ? 'grayscale' : selected;
     const layer = {
-      activity: item.querySelector('.layer-activity').value || undefined,
+      activity: item.querySelector('.layer-activity')?.value || undefined,
       color,
       period: item.querySelector('.layer-period').value,
     };
     const controls = item.querySelector('.personal-controls');
     if (layer.period === 'personal' && controls) {
-      layer.personalFilters = {};
-      for (const key of [...Object.keys(PERSONAL_FILTER_DEFAULTS), 'filterByDate']) {
-        layer.personalFilters[key] = controls.querySelector(`.personal-${key}`).checked;
-      }
-      for (const key of ['filter_start', 'filter_end']) {
-        layer.personalFilters[key] = controls.querySelector(`.personal-${key}`).value;
-      }
+      layer.personalFilters = readPersonalFilters(controls);
     }
     if (gradient) {
       layer.gradientId = gradient.id;

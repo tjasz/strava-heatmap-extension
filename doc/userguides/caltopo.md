@@ -103,6 +103,14 @@ If suggestions cannot cross a gap, click off the options to draw a straight segm
 
 You can configure multiple layers for the same sport, including layers of the same heatmap type with different colors. Use the extension settings to manage the available layers.
 
+Choose **RGB Channels** instead to assign a different sport and period to each
+red, green, and blue channel. Set unused channels to **Off**; enable at least one.
+For example, red **All Foot Sports** and green **Run** show overlap in yellow.
+Each channel's brightness follows its source intensity. Opacity fades from 0%
+to 100% over the first 1/8 of the strongest source's intensity. Weekly and
+Personal sources require Strava Premium. Snapping follows the strongest source,
+and map sheets preserve the combined colors.
+
 **Personal (Premium)** shows all of your own activities, including private ones and areas you've hidden from others, but not commutes. The sport menu is the same as for the global heatmap, though Strava doesn't seem to serve personal tiles for every sport. Strava serves personal tiles only up to zoom 14, so closer zooms enlarge the zoom 14 tiles. Snap supports personal layers at Z14 and higher.
 
 ![Configuring Strava Heatmap Layers](../../images/screenshot3.png)

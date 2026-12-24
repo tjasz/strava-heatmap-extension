@@ -334,6 +334,27 @@ test('rendering enforces the configured limit and can capture more than 100 tile
   }
 });
 
+test('RGB map sheets preserve composed pixels instead of applying another palette', async (t) => {
+  const fixture = canvasFixture(t);
+  const [channels] = getLayerConfigs([{
+    type: 'channels', channels: {
+      red: { activity: 'run', period: 'global' },
+      green: { activity: 'sport_Run', period: 'weekly' },
+    },
+  }], true, 'test');
+  const requests = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    requests.push(url);
+    return new Response('composed');
+  });
+  await renderMapSheet(region, channels, new AbortController().signal, () => {});
+  assert.equal(fixture.closed(), region.count);
+  assert.ok(requests.every((url) => url.includes('#strava-channels=')));
+  for (const [pixels] of fixture.puts) {
+    assert.deepEqual([...pixels.data], [128, 128, 128, 255]);
+  }
+});
+
 test('rendering requests the selected resolution at every supported zoom', async (t) => {
   const fixture = canvasFixture(t);
   const requests = [];

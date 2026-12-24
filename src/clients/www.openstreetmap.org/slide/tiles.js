@@ -124,7 +124,9 @@ export async function loadSlideTiles(locations, source, signal, onProgress, keep
     if (signal.aborted) controller.abort();
     const timeout = setTimeout(abort, 20000);
     try {
-      const response = await fetch(slideTileURL(source, x, y, z), {
+      const url = new URL(slideTileURL(source, x, y, z));
+      if (url.hash.includes('strava-channels=')) url.searchParams.set('strava-intensity', '1');
+      const response = await fetch(url.href, {
         signal: controller.signal,
         credentials: 'omit',
       });

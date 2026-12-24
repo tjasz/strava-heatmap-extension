@@ -37,6 +37,17 @@ function getColorRamp(url, recolorPalettes) {
     !/^https:\/\/(?:content-[a-c]\.strava\.com\/(?:identified\/globalheat|weeklyheat)\/|personal-heatmaps-external\.strava\.com\/tiles\/)/.test(url)
   ) return null;
 
+  const channelMatch = new URL(url).hash.match(/(?:^#|&)strava-channels=([^&]+)/);
+  if (channelMatch) {
+    const channels = JSON.parse(decodeURIComponent(channelMatch[1]));
+    if (!Array.isArray(channels) || channels.length !== 3 ||
+        !channels.some((source) => source !== null) ||
+        channels.some((source) => source !== null && (
+          typeof source !== 'string' ||
+          !/^https:\/\/(?:content-[a-c]\.strava\.com\/(?:identified\/globalheat|weeklyheat)\/|personal-heatmaps-external\.strava\.com\/tiles\/)/.test(source)
+        ))) throw new Error('Invalid RGB channel tile sources.');
+    return { channels };
+  }
   const gradient = getGradient(url);
   if (gradient) return { stops: gradient, palette: false };
   if (!recolorPalettes) return null;
@@ -140,6 +151,63 @@ function interpolate(start, end, intensity) {
   return Math.round(start + (end - start) * intensity);
 }
 
+async function mixChannelBlob(url, channels, fetchTile, options) {
+  const coordinates = new URL(url).pathname.match(/\/(\d+)\/(\d+)\/(\d+)(?:@2x)?(?:\.png)?$/);
+  if (!coordinates) throw new Error('Invalid RGB channel tile coordinates.');
+  const requests = new Map();
+  const blobs = await Promise.all(channels.map((template) => {
+    if (template === null) return null;
+    const source = template.replace('{z}', coordinates[1])
+      .replace('{x}', coordinates[2]).replace('{y}', coordinates[3]);
+    if (!requests.has(source)) {
+      requests.set(source, (async () => {
+        const response = await fetchTile(source, options);
+        if (!response.ok) throw new Error(`Channel tile request failed with status ${response.status}.`);
+        return response.blob();
+      })());
+    }
+    return requests.get(source);
+  }));
+  const bitmaps = [];
+  try {
+    for (const blob of blobs) {
+      bitmaps.push(blob?.size ? await createImageBitmap(blob) : null);
+    }
+    const first = bitmaps.find(Boolean);
+    const canvas = document.createElement('canvas');
+    canvas.width = first?.width ?? 512;
+    canvas.height = first?.height ?? 512;
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) throw new Error('Could not create a canvas context.');
+    const pixels = bitmaps.map((bitmap) => {
+      if (!bitmap) return null;
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      return context.getImageData(0, 0, canvas.width, canvas.height).data;
+    });
+    const image = context.createImageData(canvas.width, canvas.height);
+    const intensityOnly = new URL(url).searchParams.get('strava-intensity') === '1';
+    for (let offset = 0; offset < image.data.length; offset += 4) {
+      let strongest = 0;
+      pixels.forEach((data, channel) => {
+        const intensity = data && data[offset + 3] !== 0 ? data[offset] : 0;
+        image.data[offset + channel] = intensity;
+        strongest = Math.max(strongest, intensity);
+      });
+      if (intensityOnly) {
+        image.data[offset] = image.data[offset + 1] = image.data[offset + 2] = strongest;
+      }
+      image.data[offset + 3] = intensityOnly ? 255 : Math.round(Math.min(255, strongest * 8));
+    }
+    context.putImageData(image, 0, 0);
+    return await new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Could not encode tile PNG.')), 'image/png');
+    });
+  } finally {
+    bitmaps.forEach((bitmap) => bitmap?.close());
+  }
+}
+
 function installFetchInterceptor(nativeFetch, getColors) {
   window.fetch = async function (...args) {
     const input = args[0];
@@ -148,6 +216,17 @@ function installFetchInterceptor(nativeFetch, getColors) {
     const gradient = getColors(url);
     if (!gradient) return nativeFetch(...args);
 
+    if (gradient.channels) {
+      let blob = getCachedTile(url);
+      if (!blob) {
+        const options = input instanceof Request
+          ? { signal: input.signal, credentials: input.credentials, headers: input.headers, ...args[1] }
+          : args[1];
+        blob = await mixChannelBlob(url, gradient.channels, nativeFetch, options);
+        cacheTile(url, blob);
+      }
+      return new Response(blob, { headers: { 'content-type': 'image/png' } });
+    }
     const response = await nativeFetch(...args);
     if (!response.ok) return response;
 
@@ -217,21 +296,28 @@ function installImageInterceptor(nativeFetch, getColors) {
     try {
       let recolored = gradient ? getCachedTile(source) : undefined;
       if (!recolored) {
-        const response = await nativeFetch(source, { signal: state.controller.signal });
-        if (!response.ok) {
-          throw new Error(`Tile request failed with status ${response.status}.`);
+        if (gradient?.channels) {
+          recolored = await mixChannelBlob(source, gradient.channels, nativeFetch, {
+            signal: state.controller.signal,
+          });
+          cacheTile(source, recolored);
+        } else {
+          const response = await nativeFetch(source, { signal: state.controller.signal });
+          if (!response.ok) {
+            throw new Error(`Tile request failed with status ${response.status}.`);
+          }
+          const blob = await response.blob();
+          if (gradient && blob.size === 0) {
+            // Strava has no data here: show nothing instead of failing to decode.
+            if (imageStates.get(image) !== state) return;
+            image.style.visibility = state.visibility;
+            imageStates.delete(image);
+            sourceDescriptor.set.call(image, transparentTile);
+            return;
+          }
+          recolored = gradient ? await recolorBlob(blob, gradient) : blob;
+          if (gradient) cacheTile(source, recolored);
         }
-        const blob = await response.blob();
-        if (gradient && blob.size === 0) {
-          // Strava has no data here: show nothing instead of failing to decode.
-          if (imageStates.get(image) !== state) return;
-          image.style.visibility = state.visibility;
-          imageStates.delete(image);
-          sourceDescriptor.set.call(image, transparentTile);
-          return;
-        }
-        recolored = gradient ? await recolorBlob(blob, gradient) : blob;
-        if (gradient) cacheTile(source, recolored);
       }
       if (imageStates.get(image) !== state) return;
 
@@ -250,23 +336,23 @@ function installImageInterceptor(nativeFetch, getColors) {
         state.failed = true;
         state.outputSource = transparentTile;
         sourceDescriptor.set.call(image, transparentTile);
-        console.warn('[StravaHeatmapExt] Could not decode weekly heatmap tile.');
+        console.warn('[StravaHeatmapExt] Could not decode heatmap tile.');
       };
       state.cleanupOutput = () => {
         image.removeEventListener('load', onLoad);
-        if (weekly) image.removeEventListener('error', onError);
+        if (weekly || gradient?.channels) image.removeEventListener('error', onError);
         URL.revokeObjectURL(objectUrl);
         state.outputSource = undefined;
         state.cleanupOutput = undefined;
       };
       image.addEventListener('load', onLoad, { once: true });
-      if (weekly) image.addEventListener('error', onError, { once: true });
+      if (weekly || gradient?.channels) image.addEventListener('error', onError, { once: true });
       sourceDescriptor.set.call(image, objectUrl);
     } catch (error) {
       if (state.controller.signal.aborted) return;
       if (imageStates.get(image) === state) {
         state.failed = true;
-        if (weekly) {
+        if (weekly || gradient?.channels) {
           state.outputSource = transparentTile;
           sourceDescriptor.set.call(image, transparentTile);
         } else {
@@ -285,6 +371,7 @@ function installImageInterceptor(nativeFetch, getColors) {
       if (getColors(source) || isWeeklyTile(source)) {
         const state = imageStates.get(this);
         if (state?.source === source && state.failed && !isWeeklyTile(source)) {
+          if (getColors(source)?.channels) return;
           sourceDescriptor.set.call(this, value);
           return;
         }

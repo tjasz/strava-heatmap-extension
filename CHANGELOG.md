@@ -4,6 +4,8 @@
 
 ### `0.17.1.0` (2026-12-24)
 
+- RGB Channels layers combine independently selected sports and periods in red, green, and blue. Channel brightness follows source intensity, with opacity fading in over the first 1/8 of intensity.
+
 ### `0.17.1` (2026-12-21)
 
 - [iD] The new Follow Heatmap toolbar group lets you choose which activity to follow when drawing, continuing or sliding ways. It remembers your choice across sessions and is disabled when iD editing is unavailable.
