@@ -234,6 +234,10 @@ function fixture(renderer, saved, initialPresets = presets, mapSheetMaxSize) {
   let invalidations = 0;
   let stored = saved ? JSON.stringify(saved) : null;
   const keyboardListeners = [];
+  const script = new Element('script');
+  script.dataset = {
+    version: '0', authenticated: 'true', athleteId: '12345', layers: initialPresets, mapsheetmaxsize: mapSheetMaxSize,
+  };
   const document = {
       body,
       addEventListener: (name, callback) => {
@@ -247,9 +251,7 @@ function fixture(renderer, saved, initialPresets = presets, mapSheetMaxSize) {
       },
       getElementById: (id) => all(body).find((element) => element.id === id),
       querySelectorAll: (tag) => all(body).filter((element) => element.tagName === tag.toUpperCase()),
-      querySelector: () => ({ dataset: {
-        version: '0', authenticated: 'true', athleteId: '12345', layers: initialPresets, mapsheetmaxsize: mapSheetMaxSize,
-      } }),
+      querySelector: () => script,
     };
   vm.runInNewContext(source, {
     window, console, getLayerConfigs, parseLayerPresets, document,
@@ -299,6 +301,10 @@ function fixture(renderer, saved, initialPresets = presets, mapSheetMaxSize) {
       return prevented;
     },
     state: () => JSON.parse(stored),
+    mapState() {
+      script.handlers.requestStravaMapState();
+      return JSON.parse(script.dataset.stravaMapState);
+    },
     getSnapLayer: () => getSnapLayer(),
     getSheetLayers: (activate) => getSheetLayers(activate),
     invalidations: () => invalidations,
@@ -319,6 +325,42 @@ function fixture(renderer, saved, initialPresets = presets, mapSheetMaxSize) {
     },
   };
 }
+
+test('CalTopo shares fresh map state and enabled layer IDs for all three renderers', () => {
+  for (const renderer of ['google', 'leaflet', 'mapbox']) {
+    const f = fixture(renderer, undefined, 'run:orange;run:blue:weekly;sport_Hike:purple:personal');
+    f.window.location = new URL('https://caltopo.com/m/example');
+    let lat = 40, lon = -111, zoom = 13;
+    f.map.getCenter = () => renderer === 'google'
+      ? { lat: () => lat, lng: () => lon } : { lat, lng: lon };
+    f.map.getZoom = () => zoom;
+    const offset = renderer === 'mapbox' ? 0 : 1;
+    assert.deepEqual(f.mapState(), {
+      view: { lat, lon, zoom: zoom - offset },
+      ids: ['strava-heatmap-run'],
+      opacities: { 'strava-heatmap-run': 1 },
+    });
+    f.row(0).button.handlers.click();
+    f.row(1).button.handlers.click();
+    f.row(2).button.handlers.click();
+    f.row(1).input.value = '35';
+    f.row(1).input.handlers.input();
+    f.row(2).input.value = '0';
+    f.row(2).input.handlers.input();
+    lat = 41;
+    lon = -112;
+    zoom = 14.5;
+    assert.deepEqual(f.mapState(), {
+      view: { lat, lon, zoom: zoom - offset },
+      ids: ['strava-heatmap-run-weekly', 'strava-heatmap-sport_Hike-personal'],
+      opacities: { 'strava-heatmap-run-weekly': 0.35, 'strava-heatmap-sport_Hike-personal': 0 },
+    });
+    f.row(1).button.handlers.click();
+    f.row(2).button.handlers.click();
+    assert.deepEqual(f.mapState().ids, []);
+    assert.deepEqual(f.mapState().opacities, {});
+  }
+});
 
 test('mapbox (3D) adds recolor-opted raster layers, keeps them across style reloads and drops them on toggle', () => {
   const f = fixture('mapbox');

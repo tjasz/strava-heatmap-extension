@@ -401,6 +401,7 @@ test('settings preserve weekly types through editing, adding, sorting, applying 
     formatLayerPresets, validateLayerPresets, validateCustomGradients, resolveGradientLayers,
     getGradientOrder,
     crypto: { randomUUID: () => `custom-${++nextGradient}` },
+    PERSONAL_FILTER_DEFAULTS, validPersonalDateRange,
     console: { error() {} },
     browser: { runtime, storage: { local: {
       get: async () => ({ customgradients: true, credentials: 'test-credentials' }),
@@ -438,8 +439,8 @@ test('settings preserve weekly types through editing, adding, sorting, applying 
   assert.equal(select(0, 'period').value, 'global');
   assert.equal(select(1, 'period').value, 'weekly');
   assert.equal(ids['apply-settings'].disabled, true, 'old global presets must not look changed');
-  assert.equal(select(0, 'period').options.find((o) => o.value === 'weekly').disabled, false);
-  assert.equal(select(1, 'period').options.find((o) => o.value === 'global').disabled, false);
+  assert.equal(select(0, 'period').options.find((o) => o.value === 'weekly').disabled, true);
+  assert.equal(select(1, 'period').options.find((o) => o.value === 'global').disabled, true);
   assert.equal(select(0, 'activity').value, select(1, 'activity').value);
   assert.deepEqual(select(0, 'color').options.map((o) => o.value),
     select(1, 'color').options.map((o) => o.value));
@@ -456,8 +457,8 @@ test('settings preserve weekly types through editing, adding, sorting, applying 
   select(2, 'period').value = 'weekly';
   await select(2, 'period').onchange();
   assert.equal(ids['apply-settings'].disabled, true, 'type changes must not validate missing sport/color');
-  assert.equal(select(2, 'activity').options.find((o) => o.value === 'run').disabled, false);
-  select(2, 'activity').value = 'run';
+  assert.equal(select(2, 'activity').options.find((o) => o.value === 'run').disabled, true);
+  select(2, 'activity').value = 'ride';
   await select(2, 'activity').onchange();
   assert.equal(ids['apply-settings'].disabled, true);
   select(2, 'color').value = 'purple';
@@ -466,7 +467,7 @@ test('settings preserve weekly types through editing, adding, sorting, applying 
 
   list.children.reverse();
   await sorting.onEnd();
-  assert.equal(select(0, 'activity').value, 'run');
+  assert.equal(select(0, 'activity').value, 'ride');
   assert.equal(select(0, 'period').value, 'weekly');
   assert.equal(select(2, 'period').value, 'global');
   failSave = true;
@@ -476,15 +477,18 @@ test('settings preserve weekly types through editing, adding, sorting, applying 
   assertWarnsOnUnload(true);
   failSave = false;
   await ids['apply-settings'].onclick();
-  assert.equal(formatLayerPresets(presets), 'run:purple:weekly;run:blue:weekly;run:orange');
+  assert.equal(formatLayerPresets(presets), 'ride:purple:weekly;run:blue:weekly;run:orange');
   assert.equal(closed, true);
   assertWarnsOnUnload(false);
 
   select(2, 'period').value = 'weekly';
   await select(2, 'period').onchange();
-  assert.equal(ids['apply-settings'].disabled, false);
+  assert.equal(ids['apply-settings'].disabled, true, 'duplicate pairs cannot be applied even if set programmatically');
+  select(2, 'period').value = 'personal';
+  await select(2, 'period').onchange();
   await ids['apply-settings'].onclick();
-  assert.equal(formatLayerPresets(presets), 'run:purple:weekly;run:blue:weekly;run:orange:weekly');
+  assert.equal(presets[2].period, 'personal');
+  assert.equal(presets[0].activity, 'ride');
 
   await list.children[0].querySelector('.layer-remove').onclick();
   assert.equal(list.children.length, 2);
@@ -612,6 +616,9 @@ test('settings preserve weekly types through editing, adding, sorting, applying 
   assert.equal(input(0, 1, 'opacity').value, '50');
   select(1, 'period').value = 'weekly';
   await select(1, 'period').onchange();
+  assert.equal(ids['apply-settings'].disabled, true);
+  select(1, 'activity').value = 'ride';
+  await select(1, 'activity').onchange();
   assert.equal(ids['apply-settings'].disabled, false);
   await ids['apply-settings'].onclick();
   assert.ok(presets.every((preset) => preset.period === 'weekly'));
@@ -849,19 +856,36 @@ test('the popup shows the stored layers, the version and the login status', asyn
   assert.equal($('add-layer').disabled, false);
 });
 
-test('each layer offers all activities, including those used by other layers', async (t) => {
+test('the editor disables used sport/type pairs and releases them after changes and removal', async (t) => {
   const { items } = await openPopup(t);
   const disabled = (li) =>
-    li.querySelectorAll('option').filter((o) => o.disabled && o.value).map((o) => o.value);
-  assert.deepEqual(disabled(items()[0]), []);
+    [...new Set(li.querySelector('.activity').querySelectorAll('option')
+      .filter((o) => o.disabled && o.value).map((o) => o.value))];
+  assert.deepEqual(disabled(items()[0]).sort(), ['ride', 'run']);
 
   await setActivity(items()[1], 'sport_MountainBikeRide');
+  assert.deepEqual(disabled(items()[0]).sort(), ['run', 'sport_MountainBikeRide']);
+  const period = items()[1].querySelector('.layer-period');
+  period.value = 'weekly';
+  await period.onchange();
+  assert.deepEqual(disabled(items()[0]), ['run']);
+  assert.equal(items()[1].querySelector('.activity').querySelectorAll('option')
+    .find((o) => o.value === 'all').disabled, false, 'same sport in another period is available');
+  await items()[2].querySelector('.layer-remove').onclick();
   assert.deepEqual(disabled(items()[0]), []);
-  await setActivity(items()[0], 'sport_MountainBikeRide');
-  assert.deepEqual(rows(items), [
-    'sport_MountainBikeRide:orange', 'sport_MountainBikeRide:purple', 'run:sunset',
-  ]);
-  assert.equal(items()[0].querySelector('.activity').classList.contains('invalid'), false);
+});
+
+test('legacy duplicates cannot be applied until changed to an unused sport/type pair', async (t) => {
+  const { $, items } = await openPopup(t, { storage: { layers: 'all:orange;all:blue' } });
+  assert.equal($('apply-settings').disabled, true);
+  assert.match(items()[0].querySelector('.activity').title, /already has a layer/);
+  const period = items()[1].querySelector('.layer-period');
+  period.value = 'weekly';
+  await period.onchange();
+  assert.equal($('apply-settings').disabled, false);
+  assert.equal(items()[0].querySelector('.activity').title, '');
+  assert.equal(items()[0].querySelector('.layer-period').querySelectorAll('option')
+    .find((option) => option.value === 'weekly').disabled, true);
 });
 
 test('logged in, Sign out opens the Strava logout and closes the popup', async (t) => {

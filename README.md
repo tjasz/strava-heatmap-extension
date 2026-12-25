@@ -23,6 +23,8 @@ If you don’t already have a Strava account, you’ll need to create one (free)
 
 ### Chrome/Edge
 
+Requires Chrome/Edge 111 or newer.
+
 Open the [Chrome extension page](https://chromewebstore.google.com/detail/strava-heatmap-for-caltop/onkfebhamefccjmidebejlgngenfeoai) for the extension.
 
 1. Click `Add to Chrome`.
@@ -143,11 +145,12 @@ editor; regeneration replaces both outputs.
 
 ### Weekly heatmap layers (Strava Premium)
 
-In the extension's layer settings, choose **Global** (the default) or
-**Weekly (Premium)** for each layer, then choose its sport and color and click
-**Apply changes**. Both types offer the same sport and color options, and
-you can configure multiple layers for the same sport, including layers of the
-same heatmap type with different colors. Weekly tiles
+In the extension's layer settings, choose **Global** (the default),
+**Weekly (Premium)**, or **Personal (Premium)** for each layer, then choose its sport and color palette and click
+**Apply changes**. All types offer the same sport and color options.
+Each sport and heatmap type combination can have only one layer; choices already used by
+another layer are disabled. The same sport can have Global, Weekly and Personal
+layers together. Weekly and Personal heatmaps
 require you to be a Strava Premium subscriber and authenticate through the
 extension; the extension does not unlock subscription-only data.
 
@@ -155,15 +158,13 @@ extension; the extension does not unlock subscription-only data.
 
 Choose **Personal (Premium)** as a layer's heatmap type to show your own
 activities instead of the global heatmap. You can pick the same sports as for the
-global heatmap, though Strava doesn't seem to serve personal tiles for every
-sport. Each personal layer has checkboxes for activities visible to everyone,
+global heatmap. Each personal layer has checkboxes for activities visible to everyone,
 followers, or only you, commutes, and whether to respect privacy zones. By
 default, all activity visibility levels and hidden areas are included, while
 commutes are left out. Enable **Filter by date** and choose start and end dates
 to limit the layer to that range; when disabled, neither date is sent to Strava.
 Strava serves personal tiles up to zoom 14, so closer
-zoom levels enlarge the zoom 14 tiles. Slide, Snap and map sheets skip personal
-layers, because they need the finer global or weekly tiles. You must be signed
+zoom levels enlarge the zoom 14 tiles. You must be signed
 in to Strava and a Premium subscriber; the extension reads your athlete ID from
 your sign-in cookie.
 
@@ -199,7 +200,25 @@ To enable the Strava Heatmap in the iD editor:
 5. After logging in, use the extension icon to configure heatmap layers: choose activity type and color, and manage layer order or deletion.
 6. In the editor, press Shift + Q to toggle all overlays (including the heatmap), Shift + H to toggle only the heatmap, and Shift + W to toggle data visibility.
 
-Right-click the extension icon and choose Open in Strava to open the Global Heatmap in a new tab. In iD and gpx.studio, the link uses the map location and scale from the address bar when available. Each selected heatmap opens in its own tab with its activity and color. For Blue-Red, Strava uses its default color.
+Right-click the extension icon and choose **Open in Strava** to open the enabled
+heatmaps in new tabs. CalTopo uses the live map position and scale, including on
+saved maps, with the address-bar coordinates as a fallback. In iD, gpx.studio, Geotab and BRouter,
+the map position and scale come from the address bar.
+
+CalTopo copies each enabled layer's opacity slider separately. BRouter applies
+the current overlay transparency slider value to every opened heatmap. Other
+clients open heatmaps at full opacity.
+
+Each selected sport opens in its own tab with all its selected Global,
+Weekly and Personal heatmap types enabled, replacing prior Strava map selections
+without changing unrelated map preferences. Supported colors are preserved;
+dark variants use the base color, and Blue-Red and custom gradients use Strava's
+default. Weekly heatmaps use
+Strava's fixed palette. Personal layers copy Only Me activity inclusion, commutes,
+hidden-area inclusion, and the date range (or All Time). Strava always includes
+Everyone and Followers Only activities; if either is excluded in the extension,
+a notification warns that Strava cannot copy those exclusions.
+Strava's login and subscription requirements still apply.
 
 ### Strava Slide (iD)
 
@@ -390,6 +409,11 @@ To enable the Strava Heatmap in Geotab:
 3. If you see "Log in to Strava" on the map, click the gray extension icon to authenticate.
 4. Once logged in, use the extension icon to configure, reorder, or delete heatmap layers by activity and color.
 
+Right-click the extension icon and choose **Open in Strava** to copy the map
+position, zoom and selected heatmaps from Geotab's URL query parameters (`ll`,
+`z` and `o`). Each selected sport opens in its own tab with all selected heatmap
+types and supported Personal filters.
+
 ### BRouter
 
 1. Open https://brouter.de/brouter-web/.
@@ -397,6 +421,12 @@ To enable the Strava Heatmap in Geotab:
 3. Use BRouter's overlay transparency slider to adjust opacity.
 4. If you see "Log in to Strava" on the map, click the gray extension icon to authenticate.
 5. Once logged in, use the extension icon to configure, reorder, or delete heatmap layers by activity and color.
+
+Right-click the extension icon and choose **Open in Strava** to copy the map
+position, zoom and selected heatmap labels from BRouter's `map` URL fragment.
+Each selected sport opens in its own tab with all its selected heatmap types,
+the shared overlay opacity and supported Personal filters. Route points, routing profiles and Slide data
+are not copied.
 
 Click **Slide** directly below the straight-line button, or press **S** while
 drawing, to toggle Slide mode. Like straight-line mode, the Slide button is

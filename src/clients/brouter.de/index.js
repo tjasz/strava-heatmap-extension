@@ -41,6 +41,19 @@ async function main() {
   let authenticated = script.dataset.authenticated === 'true';
   let layerPresets = parseLayerPresets(script.dataset.layers);
   const { map, control, routing } = await waitForBrouter();
+  script.addEventListener('requestStravaMapState', () => {
+    const slider = document.querySelector('#slider-overlay');
+    if (!slider || !window.$) {
+      console.warn('[StravaHeatmapExt] BRouter overlay opacity slider is unavailable.');
+      return;
+    }
+    const opacity = window.$(slider).slider('getValue') / 100;
+    if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) {
+      console.warn('[StravaHeatmapExt] Invalid BRouter overlay opacity.', opacity);
+      return;
+    }
+    script.dataset.stravaMapState = JSON.stringify({ opacity });
+  });
   const pane = map.getPane(HEATMAP_PANE) ?? map.createPane(HEATMAP_PANE);
   pane.style.zIndex = '300';
   pane.style.pointerEvents = 'none';

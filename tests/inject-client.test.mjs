@@ -17,7 +17,7 @@ async function inject(stored, failure, host = 'caltopo.com', responses = {}) {
     addEventListener: (type, handler) => { listeners[type] = handler; },
   };
   await vm.runInNewContext(source, {
-    window,
+    window, Event,
     console: {
       debug() {}, log() {},
       warn: (...args) => warnings.push(args),
@@ -27,7 +27,7 @@ async function inject(stored, failure, host = 'caltopo.com', responses = {}) {
       runtime: {
         getManifest: () => ({ version: '0' }),
         getURL: (path) => `chrome-extension://test/${path}`,
-        onMessage: { addListener() {} },
+        onMessage: { addListener: (handler) => { listeners.runtime = handler; } },
         sendMessage: async ({ type }) => {
           messages.push(type);
           if (type === 'openSettings' && failure === 'settings') throw new Error('Popup failed');
@@ -49,7 +49,7 @@ async function inject(stored, failure, host = 'caltopo.com', responses = {}) {
       } },
     },
     document: {
-      createElement: () => ({ dataset: {} }),
+      createElement: () => Object.assign(new EventTarget(), { dataset: {} }),
       head: { append: (element) => appended.push(element) },
     },
   });
@@ -139,5 +139,39 @@ test('storage failures are reported and do not expose map sheets or block heatma
     assert.equal(result.script.dataset.mapsheetmaxsize, 0);
     assert.equal(result.script.dataset.layers, 'run:orange');
     assert.match(result.errors[0][0], /Error retrieving map sheet maximum size/);
+  }
+});
+
+test('CalTopo map-state requests bridge fresh page data without reusing stale state', async () => {
+  const f = await inject(0);
+  f.script.dataset.stravaMapState = JSON.stringify({ view: { lat: 0, lon: 0, zoom: 0 }, ids: [] });
+  assert.equal(await f.listeners.runtime({ type: 'stravaMapState' }), null);
+  assert.match(f.warnings[0][0], /caltopo.com map state is unavailable/);
+  let state = { view: { lat: 40, lon: -111, zoom: 10 }, ids: ['strava-heatmap-run-weekly'],
+    opacities: { 'strava-heatmap-run-weekly': 0.35 } };
+  f.script.addEventListener('requestStravaMapState', () => {
+    f.script.dataset.stravaMapState = JSON.stringify(state);
+  });
+  for (const lat of [40, 41]) {
+    state.view.lat = lat;
+    const response = await f.listeners.runtime({ type: 'stravaMapState' });
+    assert.deepEqual(JSON.parse(JSON.stringify(response)), state);
+  }
+  const other = await inject(0, undefined, 'gpx.studio');
+  assert.equal(other.listeners.runtime({ type: 'stravaMapState' }), undefined);
+});
+
+test('BRouter map-state requests read fresh collective opacity, including zero', async () => {
+  const f = await inject(0, undefined, 'brouter.de');
+  f.script.dataset.stravaMapState = '{"opacity":1}';
+  assert.equal(await f.listeners.runtime({ type: 'stravaMapState' }), null);
+  assert.match(f.warnings[0][0], /brouter.de map state is unavailable/);
+  let opacity;
+  f.script.addEventListener('requestStravaMapState', () => {
+    f.script.dataset.stravaMapState = JSON.stringify({ opacity });
+  });
+  for (opacity of [0.35, 0, 1]) {
+    const response = await f.listeners.runtime({ type: 'stravaMapState' });
+    assert.deepEqual(JSON.parse(JSON.stringify(response)), { opacity });
   }
 });

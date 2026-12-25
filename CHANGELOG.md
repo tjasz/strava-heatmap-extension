@@ -5,6 +5,8 @@
 ### `0.17.1.0` (2026-12-25)
 
 - Fix Firefox Android support.
+- Improve "Open in Strava" to work with Personal, Weekly layers.
+- Chrome/Edge now requires version 111 or newer.
 
 ### `0.17.1` (2026-12-21)
 

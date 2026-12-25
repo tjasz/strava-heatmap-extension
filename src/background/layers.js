@@ -104,7 +104,11 @@ export function formatLayerPresets(layerPresets) {
 }
 
 export function validateLayerPresets(layerPresets) {
+	const pairs = new Set();
 	for (const { activity, color, gradientStops, period = 'global', personalFilters } of layerPresets) {
+		const pair = `${activity}:${period}`;
+		if (pairs.has(pair)) return false;
+		pairs.add(pair);
 		if (activity === undefined || color === undefined ||
 			!['global', 'weekly', 'personal'].includes(period)) {
 			return false;
