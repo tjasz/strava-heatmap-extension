@@ -95,15 +95,19 @@ Snapping uses the topmost enabled Strava layer: the one you most recently enable
 
 If suggestions cannot cross a gap, click off the options to draw a straight segment, or choose **OSM** for mapped-trail routing. Missing tiles or expired login show an error beside **Snap To** without preventing straight drawing. Check your sign-in and zoom level when suggestions are unavailable.
 
+## Open in Strava
+
+Right click the extension icon and choose "Open in Strava" to open the currently selected heatmaps in Strava. One tab for each enabled sport type will be opened.
+
 ## Configure Heatmap Layers
 
 1. Click the small gear on the right of the **Strava Heatmap** heading in CalTopo to open the layer and gradient settings in a popup window. You can also click the extension icon to open settings.
 2. In the **Layers** tab, choose **Global** (the default), **Weekly (Premium)**, or **Personal (Premium)** for each layer.
 3. Choose the sport and color, then click **Apply changes**.
 
-Each sport and heatmap type can have only one layer. Choices already used by another layer are disabled in the extension settings. You can configure Global, Weekly and Personal layers for the same sport; Open in Strava groups them into one tab while preserving each layer's opacity and supported filters.
+Each sport and heatmap type combination can have only one layer. Choices already used by another layer are disabled in the extension settings. You can configure Global, Weekly and Personal layers for the same sport.
 
-**Personal (Premium)** shows all of your own activities, including private ones and areas you've hidden from others, but not commutes. The sport menu is the same as for the global heatmap, though Strava doesn't seem to serve personal tiles for every sport. Strava serves personal tiles only up to zoom 14, so closer zooms enlarge the zoom 14 tiles. Snap supports personal layers at Z14 and higher.
+**Personal (Premium)** shows all of your own activities, including private ones and areas you've hidden from others, but not commutes. The sport menu is the same as for the global heatmap. Strava serves personal tiles only up to zoom 14, so closer zooms enlarge the zoom 14 tiles. Snap supports personal layers at Z14 and higher.
 
 ![Configuring Strava Heatmap Layers](../../images/screenshot3.png)
 
@@ -162,6 +166,7 @@ These are upstream Strava issues, not CalTopo rendering problems. Zoom in furthe
 ### The heatmap is missing from print preview
 
 The live overlay cannot be included in server-rendered PDFs.
+It would be misleading to show it in the print preview, so it is excluded.
 
 ## Updates and feedback
 
