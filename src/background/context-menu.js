@@ -104,6 +104,20 @@ async function openStrava(tab) {
   });
   if (!layers.length) return browser.tabs.create({ url: base });
 
+  const groups = new Map();
+  for (const layer of layers) {
+    const group = groups.get(layer.activity) ?? [];
+    if (group.some((other) => (other.period ?? 'global') === (layer.period ?? 'global'))) {
+      await showNotification({
+        message: 'Cannot open duplicate sport and heatmap types. Remove duplicate layers in the extension settings.',
+        autoClose: false,
+      });
+      return;
+    }
+    group.push(layer);
+    groups.set(layer.activity, group);
+  }
+
   const personalLayers = layers.filter(({ period }) => period === 'personal');
   if (personalLayers.some(({ personalFilters }) =>
     personalFilters?.filterByDate && !validPersonalDateRange(personalFilters))) {
@@ -122,26 +136,26 @@ async function openStrava(tab) {
   }
 
   // Strava supports one sport per map; weekly heatmaps have a fixed palette.
-  for (const [index, { activity, color, period = 'global', personalFilters, opacity }] of layers.entries()) {
+  for (const [index, [activity, group]] of [...groups].entries()) {
     const url = new URL(base);
-    if (period !== 'global') {
-      url.pathname = `/maps/${period}-heatmap`;
-    }
+    url.pathname = `/maps/${group.map(({ period = 'global' }) => `${period}-heatmap`).join('/')}`;
     url.searchParams.set('sport', sportGroups[activity] ?? activity.replace(/^sport_/, ''));
-    const palette = color.replace(/_dark$/, '');
-    if (period !== 'weekly' && palette !== 'bluered' && palette !== 'grayscale') {
-      url.searchParams.set(period === 'personal' ? 'pColor' : 'gColor', palette);
+    for (const { color, period = 'global', personalFilters, opacity } of group) {
+      const palette = color.replace(/_dark$/, '');
+      if (period !== 'weekly' && palette !== 'bluered' && palette !== 'grayscale') {
+        url.searchParams.set(period === 'personal' ? 'pColor' : 'gColor', palette);
+      }
+      if (period === 'personal') {
+        const filters = { ...PERSONAL_FILTER_DEFAULTS, ...personalFilters };
+        // Strava's inclusion flag is the inverse of our exclusion flag.
+        url.searchParams.set('pHidden', String(!filters.respect_privacy_zones));
+        url.searchParams.set('pPrivate', String(filters.include_only_me));
+        url.searchParams.set('pCommutes', String(filters.include_commutes));
+        url.searchParams.set('pDate', filters.filterByDate
+          ? `${filters.filter_start}_${filters.filter_end}` : 'ALL_TIME');
+      }
+      url.searchParams.set(`${{ global: 'g', weekly: 'w', personal: 'p' }[period]}Opacity`, String(Math.round(opacity * 100)));
     }
-    if (period === 'personal') {
-      const filters = { ...PERSONAL_FILTER_DEFAULTS, ...personalFilters };
-      // Strava's inclusion flag is the inverse of our exclusion flag.
-      url.searchParams.set('pHidden', String(!filters.respect_privacy_zones));
-      url.searchParams.set('pPrivate', String(filters.include_only_me));
-      url.searchParams.set('pCommutes', String(filters.include_commutes));
-      url.searchParams.set('pDate', filters.filterByDate
-        ? `${filters.filter_start}_${filters.filter_end}` : 'ALL_TIME');
-    }
-    url.searchParams.set(`${{ global: 'g', weekly: 'w', personal: 'p' }[period]}Opacity`, String(Math.round(opacity * 100)));
     url.hash = `${url.hash.slice(1)}?stravaHeatmap=1`;
     await browser.tabs.create({ url: url.href, active: index === 0 });
   }

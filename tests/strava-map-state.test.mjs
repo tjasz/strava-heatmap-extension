@@ -109,6 +109,46 @@ test('simultaneously opened heatmaps have independent one-shot startup state', (
   assert.equal(new URL(weekly.window.location.href).hash, '#13/3/4');
 });
 
+test('same-sport periods initialize together with individual opacity, palettes and Personal filters', async (t) => {
+  const browser = createBrowser({ storage: { layers: formatLayerPresets([
+    { activity: 'all', color: 'orange' },
+    { activity: 'all', color: 'purple', period: 'weekly' },
+    { activity: 'all', color: 'blue', period: 'personal',
+      personalFilters: { include_only_me: false, include_commutes: true, respect_privacy_zones: true } },
+  ]) } });
+  setGlobals(t, { browser });
+  const { onContextMenuClicked } = await import('../src/background/context-menu.js');
+  const types = ['global', 'weekly', 'personal'];
+  const ids = ['strava-heatmap-all', 'strava-heatmap-all-weekly', 'strava-heatmap-all-personal'];
+  const opacities = Object.fromEntries(ids.map((id, index) => [id, [0.42, 0, 0.35][index]]));
+  for (const selected of [types, ['global', 'weekly'], ['global', 'personal'], ['weekly', 'personal']]) {
+    browser.tabs.created.length = 0;
+    browser.tabs.sendMessage = async () => ({
+      ids: ids.filter((_, index) => selected.includes(types[index])), opacities,
+    });
+    await onContextMenuClicked({ menuItemId: 'openStrava' }, { id: 8, url: 'https://caltopo.com/m/example' });
+    assert.equal(browser.tabs.created.length, 1);
+    const f = startup(browser.tabs.created[0].url, '{"sport":"RunLike","nEnabled":"true","style":"dark","gColor":"purple","pColor":"pink"}');
+    const state = JSON.parse(f.localStorage.getItem('maps.savedParams'));
+    assert.equal(state.sport, 'All');
+    assert.equal(state.style, 'dark');
+    assert.equal(state.nEnabled, 'false');
+    for (const [index, prefix] of ['g', 'w', 'p'].entries()) {
+      assert.equal(state[`${prefix}Enabled`], String(selected.includes(types[index])));
+      if (selected.includes(types[index])) assert.equal(state[`${prefix}Opacity`], ['42', '0', '35'][index]);
+    }
+    if (selected.includes('global')) assert.equal(state.gColor, 'orange');
+    if (selected.includes('personal')) {
+      assert.equal(state.pColor, 'blue');
+      assert.equal(state.pPrivate, 'false');
+      assert.equal(state.pHidden, 'false');
+      assert.equal(state.pCommutes, 'true');
+    }
+    assert.equal(f.Storage.prototype.getItem, f.getItem);
+    assert.equal(new URL(f.window.location.href).hash, '');
+  }
+});
+
 test('ordinary Strava visits and unrelated storage reads are unchanged', () => {
   const saved = '{"sport":"RunLike","pEnabled":"true"}';
   for (const url of [

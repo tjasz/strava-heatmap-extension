@@ -147,9 +147,10 @@ editor; regeneration replaces both outputs.
 
 In the extension's layer settings, choose **Global** (the default) or
 **Weekly (Premium)** for each layer, then choose its sport and color and click
-**Apply changes**. Both types offer the same sport and color options, and
-you can configure multiple layers for the same sport, including layers of the
-same heatmap type with different colors. Weekly tiles
+**Apply changes**. Both types offer the same sport and color options.
+Each sport and heatmap type can have only one layer; choices already used by
+another layer are disabled. The same sport can have Global, Weekly and Personal
+layers together. Weekly tiles
 require you to be a Strava Premium subscriber and authenticate through the
 extension; the extension does not unlock subscription-only data.
 
@@ -210,8 +211,8 @@ CalTopo copies each enabled layer's opacity slider separately. BRouter applies
 the current overlay transparency slider value to every opened heatmap. Other
 clients open heatmaps at full opacity.
 
-Each selected layer opens in its own tab with its activity and only its Global,
-Weekly or Personal heatmap type enabled, replacing prior Strava map selections
+Each selected sport opens in its own tab with all its selected Global,
+Weekly and Personal heatmap types enabled, replacing prior Strava map selections
 without changing unrelated map preferences. Supported colors are preserved;
 dark variants use the base color, and Blue-Red and custom gradients use Strava's
 default. Weekly heatmaps use
@@ -412,8 +413,8 @@ To enable the Strava Heatmap in Geotab:
 
 Right-click the extension icon and choose **Open in Strava** to copy the map
 position, zoom and selected heatmaps from Geotab's URL query parameters (`ll`,
-`z` and `o`). Each selected layer opens in its own tab with its sport, heatmap
-type and supported Personal filters.
+`z` and `o`). Each selected sport opens in its own tab with all selected heatmap
+types and supported Personal filters.
 
 ### BRouter
 
@@ -425,10 +426,9 @@ type and supported Personal filters.
 
 Right-click the extension icon and choose **Open in Strava** to copy the map
 position, zoom and selected heatmap labels from BRouter's `map` URL fragment.
-Each matching configured layer opens in its own tab with its sport, heatmap type,
+Each selected sport opens in its own tab with all its selected heatmap types,
 the shared overlay opacity and supported Personal filters. Route points, routing profiles and Slide data
-are not copied. Layers with the same sport and heatmap type share a BRouter
-label, so all matching presets are opened.
+are not copied.
 
 Click **Slide** directly below the straight-line button, or press **S** while
 drawing, to toggle Slide mode. Like straight-line mode, the Slide button is

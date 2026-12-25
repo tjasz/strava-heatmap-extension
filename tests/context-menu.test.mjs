@@ -297,24 +297,40 @@ test('BRouter handles missing overlays and invalid views without interpreting ot
   }
 });
 
-test('CalTopo copies independent opacities for Global, Weekly and repeated Personal layers', async (t) => {
+test('CalTopo groups Global, Weekly and Personal by sport and preserves independent opacities', async (t) => {
   const { browser, menu } = await setup(t, {
-    storage: { layers: 'run:orange;run:purple:weekly;all:blue:personal;all:sunset:personal' },
+    storage: { layers: 'all:orange;all:purple:weekly;all:blue:personal;ride:sunset:personal' },
   });
   const opacities = {
-    'strava-heatmap-run': 0.42,
-    'strava-heatmap-run-weekly': 0.07,
+    'strava-heatmap-all': 0.42,
+    'strava-heatmap-all-weekly': 0.07,
     'strava-heatmap-all-personal': 0,
-    'strava-heatmap-all-personal-2': 1,
+    'strava-heatmap-ride-personal': 1,
   };
   browser.tabs.sendMessage = async () => ({ ids: Object.keys(opacities), opacities });
   await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, {
     id: 8, url: 'https://caltopo.com/m/example',
   });
-  assert.deepEqual(browser.tabs.created.map(({ url }) => {
-    const params = new URL(url).searchParams;
-    return params.get('gOpacity') ?? params.get('wOpacity') ?? params.get('pOpacity');
-  }), ['42', '7', '0', '100']);
+  assert.equal(browser.tabs.created.length, 2);
+  const [all, ride] = browser.tabs.created.map(({ url }) => new URL(url));
+  assert.equal(all.pathname, '/maps/global-heatmap/weekly-heatmap/personal-heatmap');
+  assert.equal(all.searchParams.get('sport'), 'All');
+  assert.deepEqual(['g', 'w', 'p'].map((prefix) => all.searchParams.get(`${prefix}Opacity`)), ['42', '7', '0']);
+  assert.equal(all.searchParams.get('gColor'), 'orange');
+  assert.equal(all.searchParams.get('pColor'), 'blue');
+  assert.equal(all.searchParams.get('pPrivate'), 'true');
+  assert.equal(ride.pathname, '/maps/personal-heatmap');
+  assert.equal(ride.searchParams.get('sport'), 'RideLike');
+  assert.equal(ride.searchParams.get('pOpacity'), '100');
+  assert.deepEqual(browser.tabs.created.map(({ active }) => active), [true, false]);
+});
+
+test('legacy duplicate sport/type selections report an error rather than discarding settings', async (t) => {
+  const { browser, menu } = await setup(t, { storage: { layers: 'all:orange;all:blue' } });
+  browser.tabs.sendMessage = async () => ({ ids: ['strava-heatmap-all', 'strava-heatmap-all-2'] });
+  await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, { id: 8, url: 'https://caltopo.com/m/example' });
+  assert.deepEqual(browser.tabs.created, []);
+  assert.match(browser.notifications.shown[0].message, /Remove duplicate layers/);
 });
 
 test('BRouter copies live collective opacity to every selected period, including zero', async (t) => {
@@ -465,13 +481,11 @@ test('Personal links copy hidden-area inclusion with the inverse of respect priv
     await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, {
       id: 8, url: 'https://caltopo.com/m/example',
     });
-    const [global, personal, weekly] = browser.tabs.created.map(({ url }) => new URL(url));
-    assert.equal(personal.searchParams.get('pHidden'), String(respectPrivacyZones !== true),
+    assert.equal(browser.tabs.created.length, 1);
+    const [combined] = browser.tabs.created.map(({ url }) => new URL(url));
+    assert.equal(combined.pathname, '/maps/global-heatmap/personal-heatmap/weekly-heatmap');
+    assert.equal(combined.searchParams.get('pHidden'), String(respectPrivacyZones !== true),
       `respect_privacy_zones=${respectPrivacyZones}`);
-    for (const key of ['pHidden', 'pPrivate', 'pCommutes', 'pDate']) {
-      assert.equal(global.searchParams.has(key), false);
-      assert.equal(weekly.searchParams.has(key), false);
-    }
   }
 });
 

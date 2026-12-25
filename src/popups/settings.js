@@ -469,6 +469,27 @@ async function renderLayers(layers) {
         await renderLayers(current);
       }
     );
+    const others = layers.filter((_, index) => index !== i);
+    const activitySelect = item.querySelector('.layer-activity');
+    const periodSelect = item.querySelector('.layer-period');
+    for (const option of activitySelect.querySelectorAll('option')) {
+      if (!option.value) continue;
+      option.disabled = others.some((other) =>
+        other.activity === option.value && (other.period ?? 'global') === (layer.period ?? 'global'));
+      option.title = option.disabled ? 'This sport and heatmap type already has a layer.' : '';
+    }
+    for (const option of periodSelect.querySelectorAll('option')) {
+      option.disabled = layer.activity !== undefined && others.some((other) =>
+        other.activity === layer.activity && (other.period ?? 'global') === option.value);
+      option.title = option.disabled ? 'This sport and heatmap type already has a layer.' : '';
+    }
+    const duplicate = others.some((other) => layer.activity !== undefined &&
+      other.activity === layer.activity && (other.period ?? 'global') === (layer.period ?? 'global'));
+    activitySelect.classList.toggle('invalid', layer.activity === undefined || duplicate);
+    periodSelect.classList.toggle('invalid', duplicate);
+    activitySelect.title = periodSelect.title = duplicate
+      ? 'This sport and heatmap type already has a layer. Choose another pair or remove the duplicate.'
+      : '';
     const options = item.querySelector('.personal-options');
     if (options) options.open = expanded[i] ?? false;
     list.appendChild(item);

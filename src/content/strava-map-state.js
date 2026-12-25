@@ -3,16 +3,21 @@
   // Strava can replay query parameters from its server-rendered router state.
   const marker = '?stravaHeatmap=1';
   if (!url.hash.endsWith(marker)) return;
-  const period = url.pathname.match(/^\/maps\/(global|weekly|personal)-heatmap\/?$/)?.[1];
-  if (!period || !url.searchParams.get('sport')) return;
+  if (!/^\/maps\/(?:global|weekly|personal)-heatmap(?:\/(?:global|weekly|personal)-heatmap)*\/?$/.test(url.pathname) ||
+      !url.searchParams.get('sport')) return;
+  const periods = url.pathname.split('/').slice(2).filter(Boolean)
+    .map((part) => part.replace('-heatmap', ''));
 
   url.hash = url.hash.slice(1, -marker.length);
   window.history.replaceState(window.history.state, '', url.href);
 
-  const prefix = { global: 'g', weekly: 'w', personal: 'p' }[period];
-  const fields = ['sport', `${prefix}Opacity`];
-  if (period !== 'weekly') fields.push(`${prefix}Color`);
-  if (period === 'personal') fields.push('pHidden', 'pPrivate', 'pCommutes', 'pDate');
+  const fields = ['sport'];
+  for (const period of periods) {
+    const prefix = { global: 'g', weekly: 'w', personal: 'p' }[period];
+    fields.push(`${prefix}Opacity`);
+    if (period !== 'weekly') fields.push(`${prefix}Color`);
+    if (period === 'personal') fields.push('pHidden', 'pPrivate', 'pCommutes', 'pDate');
+  }
 
   const storage = window.localStorage;
   const getItem = Storage.prototype.getItem;
@@ -43,7 +48,7 @@
     for (const [type, field] of Object.entries({
       global: 'gEnabled', weekly: 'wEnabled', personal: 'pEnabled', night: 'nEnabled',
     })) {
-      saved[field] = String(type === period);
+      saved[field] = String(periods.includes(type));
     }
     return JSON.stringify(saved);
   };

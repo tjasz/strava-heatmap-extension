@@ -101,7 +101,7 @@ If suggestions cannot cross a gap, click off the options to draw a straight segm
 2. In the **Layers** tab, choose **Global** (the default), **Weekly (Premium)**, or **Personal (Premium)** for each layer.
 3. Choose the sport and color, then click **Apply changes**.
 
-You can configure multiple layers for the same sport, including layers of the same heatmap type with different colors. Use the extension settings to manage the available layers.
+Each sport and heatmap type can have only one layer. Choices already used by another layer are disabled in the extension settings. You can configure Global, Weekly and Personal layers for the same sport; Open in Strava groups them into one tab while preserving each layer's opacity and supported filters.
 
 **Personal (Premium)** shows all of your own activities, including private ones and areas you've hidden from others, but not commutes. The sport menu is the same as for the global heatmap, though Strava doesn't seem to serve personal tiles for every sport. Strava serves personal tiles only up to zoom 14, so closer zooms enlarge the zoom 14 tiles. Snap supports personal layers at Z14 and higher.
 

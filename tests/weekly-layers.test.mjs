@@ -179,7 +179,7 @@ test('duplicate sports retain unique layer IDs across colors, periods and client
     'strava-heatmap-run-3',
     'strava-heatmap-run-weekly-3',
   ];
-  assert.equal(validateLayerPresets(presets), true);
+  assert.equal(validateLayerPresets(presets), false, 'legacy duplicate pairs cannot be saved again');
   assert.deepEqual(parseLayerPresets(formatLayerPresets(presets)), presets);
   for (const authenticated of [false, true]) {
     for (const short of [false, true]) {
