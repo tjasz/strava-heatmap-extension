@@ -5,11 +5,7 @@
 ### `0.17.1.0` (2026-12-25)
 
 - Fix Firefox Android support.
-
-- Open in Strava supports Geotab and BRouter's URL map position, zoom and selected heatmap layers, including Personal filters.
-- Open in Strava copies each CalTopo layer's opacity and BRouter's shared overlay opacity instead of always using full opacity.
-- Open in Strava groups selected heatmap types for the same sport into one tab. Layer settings disable sport/type pairs already in use and require existing duplicates to be corrected before saving.
-- Open in Strava uses CalTopo's live map view, including saved maps, and opens each enabled layer's activity and Global, Weekly or Personal heatmap type instead of reusing previous Strava selections. Personal links copy supported Activity Filters and warn about Everyone/Followers Only exclusions that Strava cannot honor.
+- Improve "Open in Strava" to work with Personal, Weekly layers.
 - Chrome/Edge now requires version 111 or newer.
 
 ### `0.17.1` (2026-12-21)
