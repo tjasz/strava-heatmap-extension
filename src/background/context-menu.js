@@ -53,21 +53,26 @@ async function openStrava(tab) {
   let base = stravaMapUrl(tab?.url);
   const page = tab?.url && new URL(tab.url);
   const caltopo = ['caltopo.com', 'www.caltopo.com'].includes(page?.hostname);
+  const brouter = isBrouter(page);
   let ids = [];
+  let opacities = {};
+  let overlayOpacity;
   if (page?.hostname === 'www.openstreetmap.org') {
     ids = new URLSearchParams(page.hash.slice(1)).get('overlays')?.split(',') ?? [];
   }
   if (isGeotab(page)) {
     ids = page.searchParams.get('o')?.split(',') ?? [];
   }
-  if (tab?.id != null && (caltopo ||
+  if (tab?.id != null && (caltopo || brouter ||
       ['www.openstreetmap.org', 'gpx.studio', 'dev.gpx.studio'].includes(page?.hostname))) {
     try {
       const state = await browser.tabs.sendMessage(tab.id, {
-        type: caltopo ? 'stravaMapState' : 'visibleHeatmaps',
+        type: caltopo || brouter ? 'stravaMapState' : 'visibleHeatmaps',
       });
-      const selected = caltopo ? state?.ids : state;
+      const selected = caltopo ? state?.ids : brouter ? undefined : state;
       if (Array.isArray(selected)) ids = selected;
+      if (caltopo) opacities = state?.opacities ?? {};
+      if (brouter) overlayOpacity = state?.opacity;
       if (caltopo && state?.view) {
         const { zoom, lat, lon } = state.view;
         if ([zoom, lat, lon].every(Number.isFinite) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
@@ -77,7 +82,7 @@ async function openStrava(tab) {
         }
       }
     } catch (error) {
-      console.warn('[StravaHeatmapExt] Could not read the map state; using the URL.', error);
+      console.warn('[StravaHeatmapExt] Could not read the map state; using the URL and default opacity.', error);
     }
   }
   const presets = await getLayerPresets();
@@ -87,8 +92,16 @@ async function openStrava(tab) {
     ? (new URLSearchParams(page.hash.slice(1)).get('map')?.split('/')[3]?.split(',') ?? [])
       .map((name) => name.replace(/^\u{E0020}+/u, ''))
     : [];
-  const layers = presets.filter((layer, index) =>
-    ids.includes(layerIds[index]) || names.includes(getLayerName(layer.activity, layer.period)));
+  const layers = presets.flatMap((layer, index) => {
+    const id = layerIds[index];
+    if (!ids.includes(id) && !names.includes(getLayerName(layer.activity, layer.period))) return [];
+    let opacity = (caltopo ? opacities[id] : overlayOpacity) ?? 1;
+    if (!Number.isFinite(opacity) || opacity < 0 || opacity > 1) {
+      console.warn('[StravaHeatmapExt] Invalid shared heatmap opacity; using full opacity.', id, opacity);
+      opacity = 1;
+    }
+    return [{ ...layer, opacity }];
+  });
   if (!layers.length) return browser.tabs.create({ url: base });
 
   const personalLayers = layers.filter(({ period }) => period === 'personal');
@@ -109,7 +122,7 @@ async function openStrava(tab) {
   }
 
   // Strava supports one sport per map; weekly heatmaps have a fixed palette.
-  for (const [index, { activity, color, period = 'global', personalFilters }] of layers.entries()) {
+  for (const [index, { activity, color, period = 'global', personalFilters, opacity }] of layers.entries()) {
     const url = new URL(base);
     if (period !== 'global') {
       url.pathname = `/maps/${period}-heatmap`;
@@ -128,7 +141,7 @@ async function openStrava(tab) {
       url.searchParams.set('pDate', filters.filterByDate
         ? `${filters.filter_start}_${filters.filter_end}` : 'ALL_TIME');
     }
-    url.searchParams.set(`${{ global: 'g', weekly: 'w', personal: 'p' }[period]}Opacity`, '100');
+    url.searchParams.set(`${{ global: 'g', weekly: 'w', personal: 'p' }[period]}Opacity`, String(Math.round(opacity * 100)));
     url.hash = `${url.hash.slice(1)}?stravaHeatmap=1`;
     await browser.tabs.create({ url: url.href, active: index === 0 });
   }

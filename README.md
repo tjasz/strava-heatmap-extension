@@ -206,6 +206,10 @@ heatmaps in new tabs. CalTopo uses the live map position and scale, including on
 saved maps, with the address-bar coordinates as a fallback. In iD, gpx.studio, Geotab and BRouter,
 the map position and scale come from the address bar.
 
+CalTopo copies each enabled layer's opacity slider separately. BRouter applies
+the current overlay transparency slider value to every opened heatmap. Other
+clients open heatmaps at full opacity.
+
 Each selected layer opens in its own tab with its activity and only its Global,
 Weekly or Personal heatmap type enabled, replacing prior Strava map selections
 without changing unrelated map preferences. Supported colors are preserved;
@@ -421,8 +425,8 @@ type and supported Personal filters.
 
 Right-click the extension icon and choose **Open in Strava** to copy the map
 position, zoom and selected heatmap labels from BRouter's `map` URL fragment.
-Each matching configured layer opens in its own tab with its sport, heatmap type
-and supported Personal filters. Route points, routing profiles and Slide data
+Each matching configured layer opens in its own tab with its sport, heatmap type,
+the shared overlay opacity and supported Personal filters. Route points, routing profiles and Slide data
 are not copied. Layers with the same sport and heatmap type share a BRouter
 label, so all matching presets are opened.
 

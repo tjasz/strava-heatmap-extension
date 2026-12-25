@@ -338,20 +338,27 @@ test('CalTopo shares fresh map state and enabled layer IDs for all three rendere
     assert.deepEqual(f.mapState(), {
       view: { lat, lon, zoom: zoom - offset },
       ids: ['strava-heatmap-run'],
+      opacities: { 'strava-heatmap-run': 1 },
     });
     f.row(0).button.handlers.click();
     f.row(1).button.handlers.click();
     f.row(2).button.handlers.click();
+    f.row(1).input.value = '35';
+    f.row(1).input.handlers.input();
+    f.row(2).input.value = '0';
+    f.row(2).input.handlers.input();
     lat = 41;
     lon = -112;
     zoom = 14.5;
     assert.deepEqual(f.mapState(), {
       view: { lat, lon, zoom: zoom - offset },
       ids: ['strava-heatmap-run-weekly', 'strava-heatmap-sport_Hike-personal'],
+      opacities: { 'strava-heatmap-run-weekly': 0.35, 'strava-heatmap-sport_Hike-personal': 0 },
     });
     f.row(1).button.handlers.click();
     f.row(2).button.handlers.click();
     assert.deepEqual(f.mapState().ids, []);
+    assert.deepEqual(f.mapState().opacities, {});
   }
 });
 

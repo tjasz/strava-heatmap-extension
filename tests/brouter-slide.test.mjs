@@ -646,15 +646,26 @@ test('BRouter selects, restores and falls back to personal Slide overlays', asyn
     removeLayer(layer) { enabled.delete(layer); listeners.overlayremove?.({ layer }); },
   };
   let getSlideLayer;
+  const script = { dataset: {
+    version: '0', authenticated: 'true', athleteId: '12345',
+    layers: 'run:blue:personal;ride:orange',
+  }, addEventListener(type, callback) { listeners[type] = callback; } };
+  const slider = {};
+  let opacityPercent = 35;
   runInNewContext(source, {
     console, getLayerConfigs, parseLayerPresets,
-    document: { querySelector: (selector) => selector === '#mdi-vector-line' ? {} : { dataset: {
-      version: '0', authenticated: 'true', athleteId: '12345',
-      layers: 'run:blue:personal;ride:orange',
-    } } },
+    document: { querySelector: (selector) => selector === '#mdi-vector-line' ? {}
+      : selector === '#slider-overlay' ? slider : script },
     window: {
       BR: { debug: { map }, LayersTab, Routing },
       L: { Hash, tileLayer: (template, options) => ({ template, options }) },
+      $: (element) => {
+        assert.equal(element, slider);
+        return { slider(method) {
+          assert.equal(method, 'getValue');
+          return opacityPercent;
+        } };
+      },
     },
     installGradientTileRecoloring() {},
     injectHeatmapColorFilters() {},
@@ -666,6 +677,10 @@ test('BRouter selects, restores and falls back to personal Slide overlays', asyn
     },
   });
   await new Promise(setImmediate);
+  for (opacityPercent of [35, 0, 100]) {
+    listeners.requestStravaMapState();
+    assert.deepEqual(JSON.parse(script.dataset.stravaMapState), { opacity: opacityPercent / 100 });
+  }
   assert.equal(getSlideLayer(), undefined);
   map.addLayer(overlays[0]);
   assert.equal(getSlideLayer().id, personalLayer.id);

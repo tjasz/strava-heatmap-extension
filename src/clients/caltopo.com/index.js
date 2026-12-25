@@ -747,6 +747,8 @@ async function main() {
       // Mapbox uses the same zoom scale as Strava; Google Maps and Leaflet do not.
       view: ready ? { lat, lon, zoom: zoom - (getMapboxMap() ? 0 : 1) } : null,
       ids: getActiveLayerConfigs().map(({ id }) => id),
+      opacities: Object.fromEntries(getActiveLayerConfigs().map(({ id }) =>
+        [id, layerStates.get(id).opacity])),
     });
   });
   setupRibbonObserver();

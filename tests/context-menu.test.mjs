@@ -231,7 +231,11 @@ test('Geotab shares query coordinates and selected heatmaps without messaging th
 
 test('BRouter shares its encoded overlay label and map view without route data or tab messaging', async (t) => {
   const { browser, menu } = await setup(t, { storage: { layers: 'all:orange;ride:purple' } });
-  browser.tabs.sendMessage = async () => assert.fail('BRouter state comes from its URL');
+  browser.tabs.sendMessage = async (id, message) => {
+    assert.equal(id, 8);
+    assert.equal(message.type, 'stravaMapState');
+    return { opacity: 1 };
+  };
   await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, {
     id: 8,
     url: 'https://brouter.de/brouter-web/#map=11/40.6989/-111.8317/standard,%F3%A0%80%A0Strava%20Heatmap%20All%20Sports&profile=shortest&lonlats=1,2;3,4&slide=0&slide-layer=strava-heatmap-ride',
@@ -291,6 +295,62 @@ test('BRouter handles missing overlays and invalid views without interpreting ot
       url: `https://www.strava.com/maps/global-heatmap${hash}`,
     });
   }
+});
+
+test('CalTopo copies independent opacities for Global, Weekly and repeated Personal layers', async (t) => {
+  const { browser, menu } = await setup(t, {
+    storage: { layers: 'run:orange;run:purple:weekly;all:blue:personal;all:sunset:personal' },
+  });
+  const opacities = {
+    'strava-heatmap-run': 0.42,
+    'strava-heatmap-run-weekly': 0.07,
+    'strava-heatmap-all-personal': 0,
+    'strava-heatmap-all-personal-2': 1,
+  };
+  browser.tabs.sendMessage = async () => ({ ids: Object.keys(opacities), opacities });
+  await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, {
+    id: 8, url: 'https://caltopo.com/m/example',
+  });
+  assert.deepEqual(browser.tabs.created.map(({ url }) => {
+    const params = new URL(url).searchParams;
+    return params.get('gOpacity') ?? params.get('wOpacity') ?? params.get('pOpacity');
+  }), ['42', '7', '0', '100']);
+});
+
+test('BRouter copies live collective opacity to every selected period, including zero', async (t) => {
+  const { browser, menu } = await setup(t, {
+    storage: { layers: 'ride:purple;all:blue:personal;run:orange:weekly' },
+  });
+  let opacity;
+  browser.tabs.sendMessage = async () => ({ opacity });
+  for (opacity of [0.35, 0, 1]) {
+    browser.tabs.created.length = 0;
+    await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, {
+      id: 8,
+      url: 'https://brouter.de/brouter-web/#map=11/40/-111/standard,Strava%20Heatmap%20All%20Cycle%20Sports,Strava%20Heatmap%20All%20Sports%20(Personal),Strava%20Heatmap%20All%20Foot%20Sports%20(Weekly)',
+    });
+    assert.equal(browser.tabs.created.length, 3);
+    for (const [index, prefix] of ['g', 'p', 'w'].entries()) {
+      assert.equal(new URL(browser.tabs.created[index].url).searchParams.get(`${prefix}Opacity`),
+        String(opacity * 100));
+    }
+  }
+});
+
+test('invalid shared opacities warn and fall back to full opacity', async (t) => {
+  const { browser, menu } = await setup(t, { storage: { layers: 'run:orange' } });
+  const warnings = t.mock.method(console, 'warn', () => {});
+  for (const opacity of [-1, 2, '35', NaN]) {
+    browser.tabs.sendMessage = async () => ({
+      ids: ['strava-heatmap-run'], opacities: { 'strava-heatmap-run': opacity },
+    });
+    await menu.onContextMenuClicked({ menuItemId: 'openStrava' }, {
+      id: 8, url: 'https://caltopo.com/m/example',
+    });
+    assert.equal(new URL(browser.tabs.created.at(-1).url).searchParams.get('gOpacity'), '100');
+  }
+  assert.equal(warnings.mock.callCount(), 4);
+  assert.ok(warnings.mock.calls.every(({ arguments: args }) => /Invalid shared heatmap opacity/.test(args[0])));
 });
 
 test('Geotab matches repeated and Weekly layers even when query coordinates are invalid', async (t) => {

@@ -61,6 +61,8 @@ To enable the Strava Heatmap in GPX.studio:
 
 Right-click the extension icon and choose Open in Strava to open enabled heatmaps in new tabs. CalTopo uses the live map position and scale, including on saved maps, with address-bar coordinates as a fallback. In iD and gpx.studio, the map position and scale come from the address bar. Each selected layer opens with its activity and only its Global, Weekly or Personal heatmap type enabled, replacing previous Strava selections while preserving unrelated map preferences. Supported colors are preserved; dark variants use the base color, and Blue-Red and custom gradients use Strava's default. Weekly heatmaps use Strava's fixed palette. Personal layers copy Only Me activity inclusion, commutes, hidden-area inclusion, and the date range (or All Time). Strava always includes Everyone and Followers Only activities; if either is excluded in the extension, a notification warns that Strava cannot copy those exclusions. Strava's login and subscription requirements still apply.
 
+Open in Strava also copies each enabled CalTopo layer's opacity slider separately.
+
 === Help ===
 
 Right-click the extension icon and choose Help, or see https://github.com/julcnx/strava-heatmap-extension#troubleshooting

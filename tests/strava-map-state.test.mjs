@@ -53,7 +53,9 @@ test('CalTopo All Sports Personal overrides a previous iD selection on Strava\'s
     }]) },
   });
   setGlobals(t, { browser });
-  browser.tabs.sendMessage = async () => ({ ids: ['strava-heatmap-all-personal'] });
+  browser.tabs.sendMessage = async () => ({
+    ids: ['strava-heatmap-all-personal'], opacities: { 'strava-heatmap-all-personal': 0.35 },
+  });
   const { onContextMenuClicked } = await import('../src/background/context-menu.js');
   await onContextMenuClicked({ menuItemId: 'openStrava' }, {
     id: 8, url: 'https://caltopo.com/m/example',
@@ -69,7 +71,7 @@ test('CalTopo All Sports Personal overrides a previous iD selection on Strava\'s
   const savedParams = JSON.parse(f.localStorage.getItem('maps.savedParams'));
   assert.deepEqual(savedParams, {
     ...previous, sport: 'All', gEnabled: 'false', wEnabled: 'false', nEnabled: 'false', pEnabled: 'true',
-    pColor: 'blue', pOpacity: '100', pHidden: 'false', pPrivate: 'false',
+    pColor: 'blue', pOpacity: '35', pHidden: 'false', pPrivate: 'false',
     pCommutes: 'true', pDate: '2026-11-01_2026-11-30',
   });
   assert.equal(new URL(f.window.location.href).hash, '');
@@ -82,8 +84,8 @@ test('CalTopo All Sports Personal overrides a previous iD selection on Strava\'s
 
 test('simultaneously opened heatmaps have independent one-shot startup state', () => {
   const saved = JSON.stringify({ sport: 'WaterLike', pColor: 'purple', style: 'dark' });
-  const global = startup('https://www.strava.com/maps/global-heatmap?sport=RideLike&gOpacity=100#12/1/2?stravaHeatmap=1', saved);
-  const weekly = startup('https://www.strava.com/maps/weekly-heatmap?sport=RunLike&wOpacity=100#13/3/4?stravaHeatmap=1', saved);
+  const global = startup('https://www.strava.com/maps/global-heatmap?sport=RideLike&gOpacity=0#12/1/2?stravaHeatmap=1', saved);
+  const weekly = startup('https://www.strava.com/maps/weekly-heatmap?sport=RunLike&wOpacity=35#13/3/4?stravaHeatmap=1', saved);
   const shared = global.localStorage.data;
   weekly.localStorage.data = shared;
   const first = JSON.parse(global.localStorage.getItem('maps.savedParams'));
@@ -92,12 +94,14 @@ test('simultaneously opened heatmaps have independent one-shot startup state', (
   const second = JSON.parse(weekly.localStorage.getItem('maps.savedParams'));
   assert.equal(first.sport, 'RideLike');
   assert.equal(first.gEnabled, 'true');
+  assert.equal(first.gOpacity, '0');
   assert.equal(first.pEnabled, 'false');
   assert.equal(first.wEnabled, 'false');
   assert.equal(first.style, 'dark');
   assert.equal(second.sport, 'RunLike');
   assert.equal(second.gEnabled, 'false');
   assert.equal(second.wEnabled, 'true');
+  assert.equal(second.wOpacity, '35');
   assert.equal(second.pEnabled, 'false');
   assert.equal(second.pColor, 'purple', 'preserve unrelated heatmap settings');
   assert.equal(second.style, 'dark');
