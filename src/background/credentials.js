@@ -98,7 +98,7 @@ export async function requestCredentials(skipValidation = false) {
   });
 
   const authenticated = nowAuthenticated;
-  updateActionIcon(authenticated);
+  await updateActionIcon(authenticated);
 
   // Show notifications only when authentication state changed
   if (wasAuthenticated && !nowAuthenticated) {

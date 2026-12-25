@@ -31,6 +31,9 @@
   async function retrieveLayerPresets() {
     try {
       const layers = await browser.runtime.sendMessage({ type: 'requestLayerPresets' });
+      if (typeof layers !== 'string' || !layers.trim()) {
+        throw new Error('Missing or invalid layer presets response from the extension background.');
+      }
       console.log('[StravaHeatmapExt] Layer presets retrieved.', layers);
       return layers;
     } catch (error) {
@@ -49,6 +52,9 @@
       const authenticated = await browser.runtime.sendMessage({
         type: 'requestCredentials',
       });
+      if (typeof authenticated !== 'boolean') {
+        throw new Error('Missing or invalid authentication response from the extension background.');
+      }
       console.log('[StravaHeatmapExt] Credentials requested.', authenticated);
       return authenticated;
     } catch (error) {
@@ -142,7 +148,9 @@
 
   const manifestVersion = getManifestVersion();
   const layerPresets = await retrieveLayerPresets();
+  if (layerPresets === undefined) return;
   const authenticated = await requestCredentials();
+  if (authenticated === undefined) return;
   const mapSheetMaxSize = await retrieveMapSheetMaxSize();
 
   const athleteId = await retrieveAthleteId();

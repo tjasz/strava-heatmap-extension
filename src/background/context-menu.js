@@ -111,6 +111,10 @@ const CONTEXT_MENU_ITEMS = [
 let menuBuilt = Promise.resolve();
 
 export function createContextMenu() {
+  if (!browser.contextMenus) {
+    console.debug('[StravaHeatmapExt] Context menus are unavailable on this browser.');
+    return Promise.resolve();
+  }
   menuBuilt = menuBuilt.then(buildContextMenu);
   return menuBuilt;
 }
@@ -148,6 +152,8 @@ async function buildContextMenu() {
 }
 
 export async function updateContextMenuAuth(authenticated) {
+  if (!browser.contextMenus) return;
+
   // Update menu items based on authentication status
   for (const item of CONTEXT_MENU_ITEMS) {
     if (item.requiresAuth) {

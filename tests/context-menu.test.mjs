@@ -69,6 +69,41 @@ test('the account items follow the login status', async (t) => {
   assert.equal(item('resetCookies').enabled, false);
 });
 
+test('browsers without context menus (e.g. Firefox Android) can initialize and update authentication', async (t) => {
+  const { browser, menu, errors } = await setup(t);
+  delete browser.contextMenus;
+  await menu.createContextMenu();
+  await menu.updateContextMenuAuth(true);
+  await menu.updateContextMenuAuth(false);
+  assert.deepEqual(errors, []);
+  await menu.onContextMenuClicked({ menuItemId: 'account' }, { id: 7 });
+  assert.equal(browser.tabs.created[0].url, 'https://www.strava.com/dashboard');
+});
+
+test('credential requests finish updating the popup without context menus', async (t) => {
+  const { browser } = await setup(t);
+  const { requestCredentials } = await import('../src/background/credentials.js');
+  delete browser.contextMenus;
+  browser.cookies = { get: async () => null };
+  browser.storage.local.remove = async (key) => { delete browser.storage.data[key]; };
+  browser.declarativeNetRequest = { updateDynamicRules: async () => {} };
+  let popup;
+  browser.action = {
+    setTitle: async () => {}, setIcon: async () => {},
+    setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {},
+    setPopup: async (value) => {
+      await new Promise((resolve) => setImmediate(resolve));
+      popup = value.popup;
+    },
+  };
+  for (const authenticated of [false, true]) {
+    browser.storage.data.credentials = authenticated ? 'test-cookies' : null;
+    popup = undefined;
+    assert.equal(await requestCredentials(true), authenticated);
+    assert.equal(popup, authenticated ? 'src/popups/settings.html' : '');
+  }
+});
+
 test('About and Help open their pages, Help for this version', async (t) => {
   const { browser, menu } = await setup(t, { version: '0.17.0' });
   await menu.onContextMenuClicked({ menuItemId: 'about' }, { id: 7 });

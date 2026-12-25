@@ -59,7 +59,9 @@ async function main() {
   console.log('[StravaHeatmapExt] Extension starting...');
 
   browser.action.onClicked.addListener(onActionClicked);
-  browser.contextMenus.onClicked.addListener(onContextMenuClicked);
+  if (browser.contextMenus) {
+    browser.contextMenus.onClicked.addListener(onContextMenuClicked);
+  }
   browser.runtime.onMessage.addListener(onMessage);
   browser.runtime.onInstalled.addListener(onInstalled);
   browser.runtime.onStartup.addListener(onStartup);

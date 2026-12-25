@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const source = await readFile(new URL('../src/content/inject-client.js', import.meta.url), 'utf8');
 
-async function inject(stored, failure, host = 'caltopo.com') {
+async function inject(stored, failure, host = 'caltopo.com', responses = {}) {
   const appended = [];
   const writes = [];
   const warnings = [];
@@ -31,6 +31,7 @@ async function inject(stored, failure, host = 'caltopo.com') {
         sendMessage: async ({ type }) => {
           messages.push(type);
           if (type === 'openSettings' && failure === 'settings') throw new Error('Popup failed');
+          if (Object.hasOwn(responses, type)) return responses[type];
           return type === 'requestLayerPresets' ? 'run:orange' : true;
         },
       },
@@ -91,6 +92,26 @@ test('client injection persists a missing map-sheet limit as zero and passes it 
   assert.equal(result.script.dataset.mapsheetmaxsize, 0);
   assert.equal(result.script.dataset.layers, 'run:orange');
   assert.equal(result.errors.length, 0);
+});
+
+test('missing or invalid layer responses are reported without injecting a broken client', async () => {
+  for (const response of [undefined, null, true, {}, '', ' ']) {
+    const result = await inject(0, undefined, 'caltopo.com', { requestLayerPresets: response });
+    assert.equal(result.script, undefined);
+    assert.equal(result.messages.includes('requestCredentials'), false);
+    assert.match(result.errors[0][0], /Error retrieving layer presets/);
+    assert.match(result.errors[0][1].message, /Missing or invalid layer presets response/);
+  }
+});
+
+test('missing authentication responses are reported while logged-out responses still inject', async () => {
+  for (const response of [undefined, null, 'false', {}]) {
+    const result = await inject(0, undefined, 'caltopo.com', { requestCredentials: response });
+    assert.equal(result.script, undefined);
+    assert.match(result.errors[0][0], /Error requesting credentials/);
+  }
+  const result = await inject(0, undefined, 'caltopo.com', { requestCredentials: false });
+  assert.equal(result.script.dataset.authenticated, false);
 });
 
 test('client injection preserves zero and positive integer limits without overwriting storage', async () => {
